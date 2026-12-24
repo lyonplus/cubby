@@ -1,5 +1,5 @@
 /* Cubby service worker — versioned cache-first app shell */
-const CACHE_VERSION = 'cubby-shell-v3';
+const CACHE_VERSION = 'cubby-shell-v5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,8 @@ const APP_SHELL = [
   './js/io.js',
   './js/stats.js',
   './js/pwa.js',
+  './js/sync-logic.js',
+  './js/sync.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
@@ -20,6 +22,13 @@ const APP_SHELL = [
 
 function scopedUrl(path) {
   return new URL(path, self.registration.scope).href;
+}
+
+function isUncachedAPI(url) {
+  const path = url.pathname || '';
+  if (path === '/healthz' || path.endsWith('/healthz')) return true;
+  if (path.includes('/api/')) return true;
+  return false;
 }
 
 self.addEventListener('install', (event) => {
@@ -44,10 +53,16 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  /* /api and /healthz are the sync server. Never cache them, including GET pulls. */
+  if (isUncachedAPI(url)) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {

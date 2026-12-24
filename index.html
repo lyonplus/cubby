@@ -31,6 +31,9 @@
       </div>
       <div class="header-actions">
         <span id="status-pill" class="status-pill" data-state="online">Online</span>
+        <span id="sync-pill" class="status-pill sync-pill" data-state="local">Local only</span>
+        <button type="button" id="btn-sync-now" class="btn btn-ghost">Sync now</button>
+        <button type="button" id="btn-sync-settings" class="btn btn-ghost">Sync settings</button>
         <button type="button" id="btn-add" class="btn btn-primary">+ Add item</button>
         <button type="button" id="btn-io" class="btn btn-ghost">Backup</button>
       </div>
@@ -128,6 +131,15 @@
         </article>
 
         <article class="stats-card">
+          <h2>Sync</h2>
+          <p class="io-copy">Items stay on this device either way. Leave the server address blank when this page is already opened from the Cubby server. From GitHub Pages, paste the cluster address and the bearer token.</p>
+          <div class="io-actions">
+            <button type="button" id="btn-sync-now-stats" class="btn btn-primary">Sync now</button>
+            <button type="button" id="btn-sync-settings-stats" class="btn btn-ghost">Sync settings</button>
+          </div>
+        </article>
+
+        <article class="stats-card">
           <h2>Data / backup</h2>
           <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
           <div class="io-actions">
@@ -154,6 +166,28 @@
       <div class="sheet-actions">
         <button type="button" id="btn-cancel-delete" class="btn btn-ghost">Cancel</button>
         <button type="button" id="btn-confirm-delete" class="btn btn-danger">Delete</button>
+      </div>
+    </dialog>
+
+    <dialog id="sync-dialog" class="sheet">
+      <div class="sheet-head">
+        <h2>Sync settings</h2>
+        <button type="button" id="btn-close-sync" class="btn btn-ghost">Close</button>
+      </div>
+      <p class="io-copy">Items stay on this device either way, and Backup still works. Add your in-house server to share the inventory. Leave the address blank when this page is already opened from that server. From the GitHub Pages copy, paste the cluster address.</p>
+      <label class="field">
+        <span class="field-label">Server address <span class="hint">(optional)</span></span>
+        <input id="sync-server" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Leave blank to use this site" />
+      </label>
+      <label class="field">
+        <span class="field-label">Bearer token <span class="hint">(optional)</span></span>
+        <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+      </label>
+      <p id="sync-msg" class="form-note" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" id="btn-save-sync" class="btn btn-primary">Save</button>
+        <button type="button" id="btn-sync-now-modal" class="btn btn-ghost">Sync now</button>
+        <button type="button" id="btn-sync-off" class="btn btn-ghost">Keep on this device</button>
       </div>
     </dialog>
 

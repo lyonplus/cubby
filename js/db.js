@@ -127,6 +127,13 @@ export function createMemoryStore(seed = []) {
       meta.set(key, value);
       return value;
     },
+    async getSyncRev() {
+      return meta.has('syncRev') ? meta.get('syncRev') : 0;
+    },
+    async setSyncRev(syncRev) {
+      meta.set('syncRev', syncRev);
+      return syncRev;
+    },
   };
 }
 
@@ -138,5 +145,7 @@ export function wrapIndexedDb(db) {
     putItems: (items) => putItems(db, items),
     getMeta: (key, fallback) => getMeta(db, key, fallback),
     setMeta: (key, value) => setMeta(db, key, value),
+    getSyncRev: () => getSyncRev(db),
+    setSyncRev: (syncRev) => setSyncRev(db, syncRev),
   };
 }
