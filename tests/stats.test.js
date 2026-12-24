@@ -1,0 +1,169 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createItem, softDeleteItem } from '../js/items.js';
+import { NO_LOCATION, filterItems } from '../js/query.js';
+import { computeStats, statsSummaryText } from '../js/stats.js';
+
+const today = new Date('2026-12-24T12:00:00');
+
+function item(overrides) {
+  return createItem(
+    {
+      type: 'clothes',
+      name: 'Item',
+      quantity: 1,
+      location: '',
+      notes: '',
+      fields: {},
+      ...overrides,
+    },
+    { now: new Date('2026-12-01T00:00:00.000Z'), id: overrides.id },
+  );
+}
+
+const inventory = [
+  item({
+    id: 'c1',
+    type: 'clothes',
+    name: 'Navy jacket',
+    location: 'Hall closet',
+    quantity: 1,
+    fields: { owner: 'Sam', category: 'jacket', season: 'winter', size: 'M', color: 'navy', brand: 'Uniqlo' },
+  }),
+  item({
+    id: 'c2',
+    type: 'clothes',
+    name: 'Sun hat',
+    location: '',
+    quantity: 2,
+    fields: { owner: 'Alex', season: 'summer' },
+  }),
+  item({
+    id: 'd1',
+    type: 'documents',
+    name: 'Passport',
+    location: 'Safe',
+    fields: { docType: 'id', holder: 'Alex', expiryDate: '2027-01-10', hasDigitalCopy: true },
+  }),
+  item({
+    id: 'd2',
+    type: 'documents',
+    name: 'Old warranty card',
+    location: 'Office drawer',
+    fields: { docType: 'warranty', expiryDate: '2026-12-01' },
+  }),
+  item({
+    id: 'e1',
+    type: 'electronics',
+    name: 'Headphones',
+    location: 'Office',
+    fields: { brand: 'Sony', model: 'XM5', warrantyUntil: '2027-06-01' },
+  }),
+  item({
+    id: 'e2',
+    type: 'electronics',
+    name: 'Router',
+    location: 'Hall closet',
+    fields: { brand: 'Eero', warrantyUntil: '2026-12-30' },
+  }),
+  item({
+    id: 'g1',
+    type: 'groceries',
+    name: 'Milk',
+    location: 'Kitchen',
+    quantity: 1,
+    fields: { expiryDate: '2026-12-26', storage: 'fridge', unit: 'bottle', restockAt: 2 },
+  }),
+  item({
+    id: 'g2',
+    type: 'groceries',
+    name: 'Rice',
+    location: 'Pantry',
+    quantity: 4,
+    fields: { expiryDate: '2027-08-01', storage: 'pantry', unit: 'kg', restockAt: 1 },
+  }),
+];
+
+describe('statistics calculations', () => {
+  it('counts live totals, units, type, location, and status buckets', () => {
+    const deleted = softDeleteItem(item({ id: 'gone', name: 'Gone', quantity: 9 }), { now: new Date('2026-12-20T00:00:00.000Z') });
+    const stats = computeStats([...inventory, deleted], { today });
+
+    assert.equal(stats.totalItems, 8);
+    assert.equal(stats.totalUnits, 12);
+    assert.equal(stats.expiringOrExpired, 4);
+    assert.equal(stats.expired, 1);
+    assert.equal(stats.lowStock, 1);
+
+    assert.deepEqual(
+      stats.byType.map((row) => [row.key, row.count, row.quantity]),
+      [
+        ['clothes', 2, 3],
+        ['documents', 2, 2],
+        ['electronics', 2, 2],
+        ['groceries', 2, 5],
+      ],
+    );
+
+    assert.equal(stats.byLocation[0].label, 'Hall closet');
+    assert.equal(stats.byLocation[0].count, 2);
+    const blank = stats.byLocation.find((row) => row.key === NO_LOCATION);
+    assert.equal(blank.label, '(No location)');
+    assert.equal(blank.count, 1);
+    assert.equal(blank.quantity, 2);
+
+    const byStatus = Object.fromEntries(stats.byStatus.map((row) => [row.key, row.count]));
+    assert.equal(byStatus.expired, 1);
+    assert.equal(byStatus['expiring-soon'], 3);
+    assert.equal(byStatus['low-stock'], 1);
+    assert.equal(byStatus.healthy, 4);
+  });
+
+  it('builds compact type-specific breakdowns when data exists', () => {
+    const stats = computeStats(inventory, { today });
+    const ids = stats.typeSpecific.map((group) => group.id);
+    assert.deepEqual(ids, ['clothes-owner', 'clothes-season', 'groceries-storage', 'documents-digital', 'electronics-brand']);
+
+    const owners = stats.typeSpecific.find((group) => group.id === 'clothes-owner');
+    assert.deepEqual(owners.rows.map((row) => row.label).sort(), ['Alex', 'Sam']);
+
+    const digital = stats.typeSpecific.find((group) => group.id === 'documents-digital');
+    assert.equal(digital.rows.find((row) => row.key === 'yes').count, 1);
+    assert.equal(digital.rows.find((row) => row.key === 'no').count, 1);
+
+    const brands = stats.typeSpecific.find((group) => group.id === 'electronics-brand');
+    assert.deepEqual(brands.rows.map((row) => row.label).sort(), ['Eero', 'Sony']);
+  });
+
+  it('writes a plain-text stats summary', () => {
+    const stats = computeStats(inventory, { today });
+    const text = statsSummaryText(stats, { generatedAt: new Date('2026-12-24T15:00:00.000Z') });
+    assert.match(text, /Cubby stats \(2026-12-24 15:00:00 UTC\)/);
+    assert.match(text, /Total items: 8/);
+    assert.match(text, /Total units: 12/);
+    assert.match(text, /Expiring soon \/ Expired: 4/);
+    assert.match(text, /Low stock: 1/);
+    assert.match(text, /By type:/);
+    assert.match(text, /Clothes: 2 items, 3 units/);
+    assert.match(text, /By location:/);
+    assert.match(text, /\(No location\): 1 item, 2 units/);
+    assert.match(text, /By status:/);
+    assert.match(text, /Healthy \/ OK: 4 items/);
+    assert.match(text, /Clothes by owner:/);
+    assert.match(text, /Documents digital copy:/);
+    assert.match(text, /Has digital copy: 1/);
+  });
+});
+
+describe('stats jump filters', () => {
+  it('filters blank locations, granular status, and type-specific fields', () => {
+    assert.deepEqual(filterItems(inventory, { location: NO_LOCATION }, { today }).map((entry) => entry.id), ['c2']);
+    assert.deepEqual(filterItems(inventory, { status: 'expired' }, { today }).map((entry) => entry.id), ['d2']);
+    assert.deepEqual(filterItems(inventory, { status: 'expiring-soon' }, { today }).map((entry) => entry.id).sort(), ['d1', 'e2', 'g1']);
+    assert.deepEqual(filterItems(inventory, { status: 'healthy' }, { today }).map((entry) => entry.id).sort(), ['c1', 'c2', 'e1', 'g2']);
+    assert.deepEqual(filterItems(inventory, { type: 'clothes', owner: 'Sam' }, { today }).map((entry) => entry.id), ['c1']);
+    assert.deepEqual(filterItems(inventory, { type: 'groceries', storage: 'fridge' }, { today }).map((entry) => entry.id), ['g1']);
+    assert.deepEqual(filterItems(inventory, { type: 'documents', digitalCopy: 'yes' }, { today }).map((entry) => entry.id), ['d1']);
+    assert.deepEqual(filterItems(inventory, { type: 'electronics', brand: 'Sony' }, { today }).map((entry) => entry.id), ['e1']);
+  });
+});

@@ -172,3 +172,57 @@ export function isLowStock(item) {
   if (!Number.isFinite(threshold)) return false;
   return Number(item.quantity) <= threshold;
 }
+
+/** Unique identifiers that must not be copied onto a duplicate. */
+export const UNIQUE_FIELD_KEYS = {
+  documents: ['referenceNo'],
+  electronics: ['serialNo'],
+};
+
+export function uniqueFieldKeys(type) {
+  return UNIQUE_FIELD_KEYS[type] ? [...UNIQUE_FIELD_KEYS[type]] : [];
+}
+
+export function mostRecentLiveItem(items) {
+  const live = liveItems(items);
+  if (!live.length) return null;
+  return [...live].sort((a, b) => {
+    const updated = String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    if (updated !== 0) return updated;
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  })[0];
+}
+
+/**
+ * Build a form draft from an existing item. The draft is a new item:
+ * no id, and unique identifiers such as serialNo / referenceNo are cleared.
+ */
+export function duplicateDraft(item) {
+  if (!item) return null;
+  const fields = { ...(item.fields || {}) };
+  const clearedUniqueFields = [];
+  for (const key of uniqueFieldKeys(item.type)) {
+    if (fields[key] != null && String(fields[key]).trim() !== '') {
+      clearedUniqueFields.push(key);
+    }
+    fields[key] = '';
+  }
+  return {
+    type: item.type,
+    name: item.name || '',
+    location: item.location || '',
+    quantity: item.quantity ?? 1,
+    notes: item.notes || '',
+    fields,
+    clearedUniqueFields,
+    sourceId: item.id || null,
+    sourceName: item.name || '',
+  };
+}
+
+/** Persist a duplicate as a brand-new live item with a fresh id. */
+export function duplicateItem(source, { now = new Date(), id } = {}) {
+  const draft = duplicateDraft(source);
+  if (!draft) throw new Error('Cannot duplicate a missing item.');
+  return createItem(draft, { now, id });
+}

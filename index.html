@@ -31,70 +31,122 @@
       </div>
       <div class="header-actions">
         <span id="status-pill" class="status-pill" data-state="online">Online</span>
+        <button type="button" id="btn-add" class="btn btn-primary">+ Add item</button>
         <button type="button" id="btn-io" class="btn btn-ghost">Backup</button>
       </div>
     </header>
 
     <main class="app-main">
-      <section id="summary" class="summary" aria-live="polite"></section>
-
-      <section class="toolbar" aria-label="Search and filters">
-        <label class="search-wrap">
-          <span class="sr-only">Search</span>
-          <input id="search" type="search" placeholder="Search name, location, notes, details" enterkeyhint="search" />
-        </label>
-        <div class="filters">
-          <label>
-            <span class="sr-only">Type</span>
-            <select id="filter-type">
-              <option value="">All types</option>
-              <option value="clothes">Clothes</option>
-              <option value="documents">Documents</option>
-              <option value="electronics">Electronics</option>
-              <option value="groceries">Groceries</option>
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Location</span>
-            <select id="filter-location">
-              <option value="">All locations</option>
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Status</span>
-            <select id="filter-status">
-              <option value="">All statuses</option>
-              <option value="expiring">Expiring soon / Expired</option>
-              <option value="low-stock">Low stock</option>
-            </select>
-          </label>
-        </div>
+      <section id="view-new" class="view" hidden>
+        <article class="form-card">
+          <div class="form-card-head">
+            <h2 id="form-title">New item</h2>
+            <button type="button" id="btn-dup-last" class="btn btn-ghost">Duplicate last</button>
+          </div>
+          <div id="edit-banner" class="edit-banner" hidden>
+            <span>Editing item</span>
+            <button type="button" id="btn-cancel-edit" class="btn btn-ghost">Cancel</button>
+          </div>
+          <p id="form-note" class="form-note" hidden></p>
+          <p id="form-errors" class="form-errors" hidden></p>
+          <form id="item-form" novalidate>
+            <div id="base-fields" class="form-grid"></div>
+            <div id="type-fields" class="form-grid type-fields"></div>
+            <div class="form-actions">
+              <button type="submit" id="btn-save" class="btn btn-primary">Save item</button>
+              <button type="button" id="btn-clear-form" class="btn btn-ghost">Clear form</button>
+            </div>
+          </form>
+        </article>
       </section>
 
-      <section id="empty-state" class="empty-state" hidden>
-        <h2>Nothing stored yet</h2>
-        <p>Add clothes, documents, electronics, or groceries to start your home inventory.</p>
+      <section id="view-items" class="view">
+        <section class="toolbar" aria-label="Search and filters">
+          <label class="search-wrap">
+            <span class="sr-only">Search</span>
+            <input id="search" type="search" placeholder="Search name, location, notes, details" enterkeyhint="search" />
+          </label>
+          <div class="filters">
+            <label>
+              <span class="sr-only">Type</span>
+              <select id="filter-type">
+                <option value="">All types</option>
+                <option value="clothes">Clothes</option>
+                <option value="documents">Documents</option>
+                <option value="electronics">Electronics</option>
+                <option value="groceries">Groceries</option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Location</span>
+              <select id="filter-location">
+                <option value="">All locations</option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Status</span>
+              <select id="filter-status">
+                <option value="">All statuses</option>
+                <option value="expiring">Expiring soon / Expired</option>
+                <option value="expired">Expired</option>
+                <option value="expiring-soon">Expiring soon</option>
+                <option value="low-stock">Low stock</option>
+                <option value="healthy">Healthy / OK</option>
+              </select>
+            </label>
+          </div>
+          <div class="filter-bar">
+            <p id="filter-summary" class="filter-summary" hidden></p>
+            <button type="button" id="btn-clear-filters" class="btn btn-ghost" hidden>Clear filters</button>
+          </div>
+        </section>
+
+        <section id="empty-state" class="empty-state" hidden>
+          <h2>Nothing stored yet</h2>
+          <p>Add clothes, documents, electronics, or groceries to start your home inventory.</p>
+          <button type="button" id="btn-add-empty" class="btn btn-primary">+ Add item</button>
+        </section>
+
+        <section id="item-list" class="item-list" aria-live="polite"></section>
       </section>
 
-      <section id="item-list" class="item-list" aria-live="polite"></section>
+      <section id="view-stats" class="view" hidden>
+        <article class="stats-card">
+          <div class="stats-head">
+            <h2>Statistics</h2>
+            <button type="button" id="btn-share-stats" class="btn btn-ghost">Share / Copy stats</button>
+          </div>
+          <p class="stat-note">Tap a number or row to see those items.</p>
+          <div id="stat-grid" class="stat-grid"></div>
+          <div id="stats-tables" class="stats-tables"></div>
+          <p id="stats-msg" class="form-note" hidden></p>
+          <div id="stats-text-box" class="stats-text-box" hidden>
+            <p id="stats-text-note" class="form-note">Copy the text below.</p>
+            <textarea id="stats-text" readonly></textarea>
+            <button type="button" id="btn-close-stats-text" class="btn btn-ghost">Close</button>
+          </div>
+        </article>
+
+        <article class="stats-card">
+          <h2>Data / backup</h2>
+          <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
+          <div class="io-actions">
+            <button type="button" class="btn btn-primary" data-io="export-json">Export JSON</button>
+            <button type="button" class="btn btn-ghost" data-io="export-csv">Export CSV</button>
+            <label class="btn btn-ghost file-btn">
+              Import JSON
+              <input class="import-file" type="file" accept="application/json,.json" />
+            </label>
+          </div>
+        </article>
+      </section>
     </main>
 
-    <button type="button" id="btn-add" class="fab" aria-label="Add item">+</button>
-
-    <dialog id="item-dialog" class="sheet">
-      <form id="item-form">
-        <div class="sheet-head">
-          <h2 id="form-title">Add item</h2>
-          <button type="button" id="btn-cancel-form" class="btn btn-ghost">Close</button>
-        </div>
-        <p id="form-errors" class="form-errors" hidden></p>
-        <div id="base-fields" class="form-grid"></div>
-        <div id="type-fields" class="form-grid type-fields"></div>
-        <div class="sheet-actions">
-          <button type="submit" class="btn btn-primary">Save</button>
-        </div>
-      </form>
-    </dialog>
+    <nav class="tabbar" id="tabbar" aria-label="Main">
+      <button type="button" data-tab="new"><span class="ic" aria-hidden="true">+</span><span>New</span></button>
+      <button type="button" data-tab="items" class="active" aria-current="page"><span class="ic" aria-hidden="true">☰</span><span>Items</span></button>
+      <button type="button" data-tab="stats"><span class="ic" aria-hidden="true">▦</span><span>Stats</span></button>
+    </nav>
 
     <dialog id="delete-dialog" class="confirm">
       <h2>Delete item?</h2>
@@ -112,16 +164,22 @@
       </div>
       <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
       <div class="io-actions">
-        <button type="button" id="btn-export-json" class="btn btn-primary">Export JSON</button>
-        <button type="button" id="btn-export-csv" class="btn btn-ghost">Export CSV</button>
+        <button type="button" class="btn btn-primary" data-io="export-json">Export JSON</button>
+        <button type="button" class="btn btn-ghost" data-io="export-csv">Export CSV</button>
         <label class="btn btn-ghost file-btn">
           Import JSON
-          <input id="import-file" type="file" accept="application/json,.json" />
+          <input class="import-file" type="file" accept="application/json,.json" />
         </label>
       </div>
     </dialog>
 
-    <div id="toast" class="toast" hidden role="status"></div>
+    <div id="toast" class="toast" hidden role="status">
+      <span id="toast-text"></span>
+      <span class="toast-actions">
+        <button type="button" id="toast-view" class="btn btn-primary">View</button>
+        <button type="button" id="toast-close" class="btn btn-ghost" aria-label="Close">×</button>
+      </span>
+    </div>
     <datalist id="location-suggestions"></datalist>
 
     <noscript>

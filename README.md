@@ -2,6 +2,8 @@
 
 Cubby is a lightweight, offline-first home inventory PWA for iPhone (Safari / Add to Home Screen) and desktop browsers. Step 1 stores everything locally in IndexedDB and is shaped so a later last-write-wins sync server can plug in without rewriting existing records.
 
+The app uses a 3-tab layout: **New**, **Items**, and **Stats**. Add, duplicate, edit, and delete items from those tabs. The Stats tab shows tappable totals and breakdowns, plus backup tools.
+
 ## Run locally
 
 Cubby is plain HTML, CSS, and vanilla JavaScript with relative asset paths, so it works at `/` or under a subpath.
@@ -20,7 +22,7 @@ On iPhone Safari, use **Share → Add to Home Screen** for standalone mode.
 npm test
 ```
 
-Tests use Node’s built-in test runner and cover the type schema, search/filters, expiry and low-stock rules, JSON/CSV import-export, and PWA asset consistency.
+Tests use Node’s built-in test runner and cover the type schema, search/filters, expiry and low-stock rules, item duplicate/edit/delete, statistics, JSON/CSV import-export, and PWA asset consistency.
 
 ## Data model
 

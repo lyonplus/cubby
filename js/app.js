@@ -1,6 +1,5 @@
 import {
   BASE_FIELDS,
-  ITEM_TYPES,
   TYPE_SCHEMAS,
   optionLabel,
   typeFields,
@@ -8,14 +7,26 @@ import {
 } from './schema.js';
 import {
   createItem,
+  duplicateDraft,
   expiryStatus,
   isLive,
   isLowStock,
   liveItems,
+  mostRecentLiveItem,
   softDeleteItem,
+  uniqueFieldKeys,
   updateItem,
 } from './items.js';
-import { filterItems, sortItems, summarizeItems, uniqueLocations } from './query.js';
+import {
+  NO_LOCATION,
+  emptyFilters,
+  filterItems,
+  filtersAreActive,
+  hasBlankLocation,
+  sortItems,
+  uniqueLocations,
+} from './query.js';
+import { computeStats, statsSummaryText } from './stats.js';
 import { openDb, wrapIndexedDb } from './db.js';
 import { applyImport, parseImportJson, serializeCsvExport, serializeJsonExport } from './io.js';
 import { bindOnlineStatus, isStandalone, registerServiceWorker } from './pwa.js';
@@ -23,9 +34,12 @@ import { bindOnlineStatus, isStandalone, registerServiceWorker } from './pwa.js'
 const state = {
   store: null,
   items: [],
-  filters: { query: '', type: '', location: '', status: '' },
+  tab: 'items',
+  filters: emptyFilters(),
   editingId: null,
   pendingDeleteId: null,
+  lastSavedId: null,
+  highlightId: null,
 };
 
 const els = {};
@@ -38,38 +52,60 @@ function cacheElements() {
   [
     'status-pill',
     'update-banner',
-    'summary',
     'search',
     'filter-type',
     'filter-location',
     'filter-status',
+    'filter-summary',
+    'btn-clear-filters',
     'item-list',
     'empty-state',
     'location-suggestions',
-    'item-dialog',
     'item-form',
     'form-title',
     'form-errors',
+    'form-note',
     'type-fields',
+    'edit-banner',
+    'btn-dup-last',
+    'btn-save',
+    'btn-clear-form',
     'delete-dialog',
     'delete-name',
     'io-dialog',
-    'import-file',
     'toast',
+    'toast-text',
+    'toast-view',
     'btn-add',
+    'btn-add-empty',
     'btn-io',
+    'view-new',
+    'view-items',
+    'view-stats',
+    'stat-grid',
+    'stats-tables',
+    'stats-msg',
+    'stats-text-box',
+    'stats-text',
+    'stats-text-note',
+    'tabbar',
   ].forEach((id) => {
     els[id] = $(id);
   });
 }
 
-function toast(message) {
-  els.toast.textContent = message;
+function hideToast() {
+  els.toast.hidden = true;
+  clearTimeout(hideToast._timer);
+}
+
+function toast(message, { viewId = null } = {}) {
+  els['toast-text'].textContent = message;
+  els['toast-view'].hidden = !viewId;
+  state.lastSavedId = viewId;
   els.toast.hidden = false;
-  clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => {
-    els.toast.hidden = true;
-  }, 2800);
+  clearTimeout(hideToast._timer);
+  hideToast._timer = setTimeout(hideToast, viewId ? 8000 : 2800);
 }
 
 function downloadFile(filename, contents, mime) {
@@ -186,18 +222,80 @@ function showFormErrors(errors) {
   els['form-errors'].textContent = errors.map((e) => e.message).join(' ');
 }
 
-function openItemDialog(item = null) {
-  state.editingId = item?.id || null;
-  els['form-title'].textContent = item ? 'Edit item' : 'Add item';
-  fillForm(item);
+function setFormNote(message) {
+  els['form-note'].hidden = !message;
+  els['form-note'].textContent = message || '';
+}
+
+function formHasContent() {
+  const data = readForm();
+  if (String(data.name || '').trim()) return true;
+  if (String(data.location || '').trim()) return true;
+  if (String(data.notes || '').trim()) return true;
+  if (String(data.quantity ?? '') !== '' && Number(data.quantity) !== 1) return true;
+  return Object.values(data.fields || {}).some((value) => value === true || (value != null && String(value).trim() !== ''));
+}
+
+function updateFormChrome() {
+  const editing = Boolean(state.editingId);
+  els['form-title'].textContent = editing ? 'Edit item' : 'New item';
+  els['edit-banner'].hidden = !editing;
+  els['btn-dup-last'].hidden = editing;
+  els['btn-save'].textContent = 'Save item';
+}
+
+function startNewForm({ keepTab = false } = {}) {
+  state.editingId = null;
+  fillForm(null);
+  setFormNote('');
+  updateFormChrome();
   refreshLocationSuggestions();
-  els['item-dialog'].showModal();
+  if (!keepTab) showTab('new');
   els['item-form'].elements.name.focus();
 }
 
-function closeItemDialog() {
-  els['item-dialog'].close();
+function openEditForm(item) {
+  state.editingId = item.id;
+  fillForm(item);
+  setFormNote('');
+  updateFormChrome();
+  refreshLocationSuggestions();
+  showTab('new');
+  els['item-form'].elements.name.focus();
+}
+
+function uniqueFieldNote(draft) {
+  const keys = draft?.clearedUniqueFields || [];
+  if (!keys.length) return 'Copied as a new item. Saving creates a fresh record.';
+  const labels = keys.map((key) => {
+    if (key === 'serialNo') return 'serial number';
+    if (key === 'referenceNo') return 'reference number';
+    return key;
+  });
+  return `Copied as a new item. Cleared ${labels.join(' and ')} so the duplicate does not reuse a unique id.`;
+}
+
+function openDuplicateForm(item) {
+  const draft = duplicateDraft(item);
+  if (!draft) return;
   state.editingId = null;
+  fillForm(draft);
+  setFormNote(uniqueFieldNote(draft));
+  updateFormChrome();
+  refreshLocationSuggestions();
+  showTab('new');
+  const uniqueKey = uniqueFieldKeys(draft.type)[0];
+  const focusEl = uniqueKey ? els['item-form'].elements[uniqueKey] : els['item-form'].elements.name;
+  focusEl?.focus();
+}
+
+function duplicateLast() {
+  const last = mostRecentLiveItem(state.items);
+  if (!last) {
+    setFormNote('No saved items to duplicate yet.');
+    return;
+  }
+  openDuplicateForm(last);
 }
 
 function refreshLocationSuggestions() {
@@ -223,8 +321,44 @@ function refreshLocationSuggestions() {
     option.textContent = location;
     select.append(option);
   }
-  select.value = locations.includes(current) ? current : '';
+  if (hasBlankLocation(state.items) || current === NO_LOCATION) {
+    const blank = document.createElement('option');
+    blank.value = NO_LOCATION;
+    blank.textContent = '(No location)';
+    select.append(blank);
+  }
+  const allowed = [...select.options].map((option) => option.value);
+  select.value = allowed.includes(current) ? current : '';
   state.filters.location = select.value;
+}
+
+function extraFilterBits() {
+  const bits = [];
+  if (state.filters.owner) bits.push(`owner ${state.filters.owner === NO_LOCATION ? '(none)' : state.filters.owner}`);
+  if (state.filters.season) bits.push(`season ${state.filters.season === NO_LOCATION ? '(none)' : optionLabel('clothes', 'season', state.filters.season) || state.filters.season}`);
+  if (state.filters.storage) bits.push(`storage ${state.filters.storage === NO_LOCATION ? '(none)' : optionLabel('groceries', 'storage', state.filters.storage) || state.filters.storage}`);
+  if (state.filters.brand) bits.push(`brand ${state.filters.brand === NO_LOCATION ? '(none)' : state.filters.brand}`);
+  if (state.filters.digitalCopy === 'yes') bits.push('has digital copy');
+  if (state.filters.digitalCopy === 'no') bits.push('no digital copy');
+  return bits;
+}
+
+function syncFilterControls() {
+  els.search.value = state.filters.query;
+  els['filter-type'].value = state.filters.type;
+  els['filter-status'].value = state.filters.status;
+  refreshLocationSuggestions();
+  const active = filtersAreActive(state.filters);
+  els['btn-clear-filters'].hidden = !active;
+  const extras = extraFilterBits();
+  els['filter-summary'].hidden = extras.length === 0;
+  els['filter-summary'].textContent = extras.length ? `Also filtered by ${extras.join(', ')}.` : '';
+}
+
+function clearFilters() {
+  state.filters = emptyFilters();
+  syncFilterControls();
+  renderList();
 }
 
 function statusChips(item) {
@@ -261,42 +395,6 @@ function itemMeta(item) {
   return bits.join(' · ');
 }
 
-function renderSummary() {
-  const summary = summarizeItems(state.items);
-  const typeBits = ITEM_TYPES.map((type) => `${summary.byType[type]} ${TYPE_SCHEMAS[type].label.toLowerCase()}`);
-  els.summary.innerHTML = '';
-
-  const total = document.createElement('div');
-  total.className = 'summary-total';
-  total.innerHTML = `<strong>${summary.total}</strong> item${summary.total === 1 ? '' : 's'}`;
-  els.summary.append(total);
-
-  const types = document.createElement('div');
-  types.className = 'summary-types';
-  types.textContent = typeBits.join(' · ');
-  els.summary.append(types);
-
-  const flags = document.createElement('div');
-  flags.className = 'summary-flags';
-  if (summary.expiringSoon) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'flag flag-warn';
-    btn.dataset.status = 'expiring';
-    btn.textContent = `${summary.expiringSoon} expiring / expired`;
-    flags.append(btn);
-  }
-  if (summary.lowStock) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'flag flag-warn';
-    btn.dataset.status = 'low-stock';
-    btn.textContent = `${summary.lowStock} low stock`;
-    flags.append(btn);
-  }
-  els.summary.append(flags);
-}
-
 function renderList() {
   const visible = sortItems(filterItems(state.items, state.filters));
   els['item-list'].replaceChildren();
@@ -305,14 +403,17 @@ function renderList() {
   if (liveItems(state.items).length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'Nothing stored yet';
     els['empty-state'].querySelector('p').textContent = 'Add clothes, documents, electronics, or groceries to start your home inventory.';
+    els['btn-add-empty'].hidden = false;
   } else if (visible.length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'No matching items';
     els['empty-state'].querySelector('p').textContent = 'Try a different search or clear the filters.';
+    els['btn-add-empty'].hidden = true;
   }
 
   for (const item of visible) {
     const card = document.createElement('article');
     card.className = 'item-card';
+    if (state.highlightId === item.id) card.classList.add('highlight');
     card.dataset.id = item.id;
 
     const top = document.createElement('div');
@@ -348,31 +449,168 @@ function renderList() {
 
     const actions = document.createElement('div');
     actions.className = 'item-actions';
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'btn btn-ghost';
-    edit.dataset.action = 'edit';
-    edit.textContent = 'Edit';
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'btn btn-ghost btn-danger';
-    del.dataset.action = 'delete';
-    del.textContent = 'Delete';
-    actions.append(edit, del);
+    for (const [action, label, extraClass] of [
+      ['edit', 'Edit', 'btn btn-ghost'],
+      ['duplicate', 'Duplicate', 'btn btn-ghost'],
+      ['delete', 'Delete', 'btn btn-ghost btn-danger'],
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = extraClass;
+      button.dataset.action = action;
+      button.textContent = label;
+      actions.append(button);
+    }
     card.append(actions);
     els['item-list'].append(card);
+  }
+
+  if (state.highlightId) {
+    const card = els['item-list'].querySelector(`[data-id="${CSS.escape(state.highlightId)}"]`);
+    card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function statButton(label, value, jump) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'stat';
+  button.dataset.jump = JSON.stringify(jump);
+  const n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = String(value);
+  const l = document.createElement('span');
+  l.className = 'l';
+  l.textContent = label;
+  button.append(n, l);
+  return button;
+}
+
+function statsTable(title, rows, jumpForRow, { spanAll = false, quantity = true } = {}) {
+  const wrap = document.createElement('div');
+  if (spanAll) wrap.className = 'span-all';
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  wrap.append(heading);
+
+  const table = document.createElement('table');
+  table.className = 'stats';
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const label of quantity ? ['', 'Items', 'Units'] : ['', 'Count']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  table.append(thead);
+
+  const tbody = document.createElement('tbody');
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = quantity ? 3 : 2;
+    td.textContent = 'No data yet';
+    tr.append(td);
+    tbody.append(tr);
+  } else {
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      tr.className = 'tap';
+      tr.dataset.jump = JSON.stringify(jumpForRow(row));
+      const name = document.createElement('td');
+      name.textContent = row.label;
+      tr.append(name);
+      const count = document.createElement('td');
+      count.textContent = String(row.count);
+      tr.append(count);
+      if (quantity) {
+        const qty = document.createElement('td');
+        qty.textContent = String(row.quantity);
+        tr.append(qty);
+      }
+      tbody.append(tr);
+    }
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function renderStats() {
+  const stats = computeStats(state.items);
+  els['stat-grid'].replaceChildren(
+    statButton('Total items', stats.totalItems, {}),
+    statButton('Total units', stats.totalUnits, {}),
+    statButton('Expiring soon / Expired', stats.expiringOrExpired, { status: 'expiring' }),
+    statButton('Low stock', stats.lowStock, { status: 'low-stock' }),
+  );
+
+  els['stats-tables'].replaceChildren(
+    statsTable('By type', stats.byType, (row) => ({ type: row.key }), { spanAll: true }),
+    statsTable('By location', stats.byLocation, (row) => ({ location: row.key }), { spanAll: true }),
+    statsTable('By status', stats.byStatus, (row) => ({ status: row.key }), { spanAll: true }),
+  );
+
+  for (const group of stats.typeSpecific) {
+    els['stats-tables'].append(
+      statsTable(
+        group.title,
+        group.rows,
+        (row) => ({ type: group.type, [group.filterKey]: row.key }),
+        { quantity: group.filterKey !== 'digitalCopy' },
+      ),
+    );
   }
 }
 
 function render() {
-  refreshLocationSuggestions();
-  renderSummary();
+  syncFilterControls();
   renderList();
+  renderStats();
 }
 
 async function reloadItems() {
   state.items = await state.store.getAllItems();
   render();
+}
+
+function showTab(name) {
+  state.tab = name;
+  hideToast();
+  els['view-new'].hidden = name !== 'new';
+  els['view-items'].hidden = name !== 'items';
+  els['view-stats'].hidden = name !== 'stats';
+  els.tabbar.querySelectorAll('button').forEach((button) => {
+    const on = button.dataset.tab === name;
+    button.classList.toggle('active', on);
+    if (on) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  if (name === 'stats') renderStats();
+  if (name === 'items') renderList();
+  try {
+    window.scrollTo(0, 0);
+  } catch {
+    /* ignore */
+  }
+}
+
+function jumpToItems(partial = {}) {
+  state.filters = { ...emptyFilters(), ...partial };
+  state.highlightId = null;
+  syncFilterControls();
+  showTab('items');
+  renderList();
+}
+
+function viewSavedItem(id) {
+  hideToast();
+  state.filters = emptyFilters();
+  state.highlightId = id;
+  syncFilterControls();
+  showTab('items');
+  renderList();
 }
 
 async function saveForm(event) {
@@ -384,17 +622,21 @@ async function saveForm(event) {
     return;
   }
   try {
+    let saved;
     if (state.editingId) {
       const existing = state.items.find((item) => item.id === state.editingId);
-      const updated = updateItem(existing, check.value);
-      await state.store.putItem(updated);
-      toast('Item updated');
+      saved = updateItem(existing, check.value);
+      await state.store.putItem(saved);
+      toast('Item updated', { viewId: saved.id });
     } else {
-      const created = createItem(check.value);
-      await state.store.putItem(created);
-      toast('Item added');
+      saved = createItem(check.value);
+      await state.store.putItem(saved);
+      toast('Item saved', { viewId: saved.id });
     }
-    closeItemDialog();
+    state.editingId = null;
+    fillForm(null);
+    setFormNote('');
+    updateFormChrome();
     await reloadItems();
   } catch (error) {
     showFormErrors(error.errors || [{ message: error.message }]);
@@ -431,34 +673,106 @@ async function onImportFile(file) {
   await reloadItems();
 }
 
+function exportJson() {
+  downloadFile(`cubby-backup-${new Date().toISOString().slice(0, 10)}.json`, serializeJsonExport(state.items), 'application/json');
+  toast('JSON backup downloaded');
+}
+
+function exportCsv() {
+  downloadFile(`cubby-inventory-${new Date().toISOString().slice(0, 10)}.csv`, serializeCsvExport(state.items), 'text/csv');
+  toast('CSV export downloaded');
+}
+
+function showStatsTextBox(text, note) {
+  els['stats-text'].value = text;
+  els['stats-text-note'].textContent = note;
+  els['stats-text-box'].hidden = false;
+}
+
+async function shareStats() {
+  const stats = computeStats(state.items);
+  if (!stats.totalItems) {
+    els['stats-msg'].hidden = false;
+    els['stats-msg'].textContent = 'Nothing to share yet.';
+    return;
+  }
+  const text = statsSummaryText(stats);
+  els['stats-msg'].hidden = true;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Cubby stats', text });
+      els['stats-msg'].hidden = false;
+      els['stats-msg'].textContent = 'Stats shared.';
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      els['stats-text-box'].hidden = true;
+      els['stats-msg'].hidden = false;
+      els['stats-msg'].textContent = 'Sharing is not available here, so the stats were copied.';
+      return;
+    }
+  } catch {
+    /* fall through to the textarea */
+  }
+  showStatsTextBox(text, "Couldn't copy automatically. Long-press or select the text below and copy it.");
+}
+
 function bindEvents() {
-  els['btn-add'].addEventListener('click', () => openItemDialog());
+  els['btn-add'].addEventListener('click', () => startNewForm());
+  els['btn-add-empty'].addEventListener('click', () => startNewForm());
   els['btn-io'].addEventListener('click', () => els['io-dialog'].showModal());
+  els['btn-dup-last'].addEventListener('click', duplicateLast);
+  els['btn-clear-form'].addEventListener('click', () => {
+    if (state.editingId) {
+      const existing = state.items.find((item) => item.id === state.editingId);
+      fillForm(existing || null);
+      setFormNote('');
+      return;
+    }
+    fillForm(null);
+    setFormNote('');
+  });
+  $('btn-cancel-edit').addEventListener('click', () => {
+    startNewForm({ keepTab: true });
+    showTab('items');
+  });
+
+  els.tabbar.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-tab]');
+    if (!button) return;
+    if (button.dataset.tab === 'new' && !state.editingId && !formHasContent()) {
+      fillForm(null);
+      updateFormChrome();
+    }
+    showTab(button.dataset.tab);
+  });
 
   els.search.addEventListener('input', () => {
     state.filters.query = els.search.value;
+    syncFilterControls();
     renderList();
   });
   els['filter-type'].addEventListener('change', () => {
     state.filters.type = els['filter-type'].value;
+    syncFilterControls();
     renderList();
   });
   els['filter-location'].addEventListener('change', () => {
     state.filters.location = els['filter-location'].value;
+    syncFilterControls();
     renderList();
   });
   els['filter-status'].addEventListener('change', () => {
     state.filters.status = els['filter-status'].value;
+    syncFilterControls();
     renderList();
   });
-
-  els.summary.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-status]');
-    if (!button) return;
-    state.filters.status = button.dataset.status;
-    els['filter-status'].value = button.dataset.status;
-    renderList();
-  });
+  els['btn-clear-filters'].addEventListener('click', clearFilters);
 
   els['item-list'].addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
@@ -466,34 +780,58 @@ function bindEvents() {
     if (!button || !card) return;
     const item = state.items.find((entry) => entry.id === card.dataset.id && isLive(entry));
     if (!item) return;
-    if (button.dataset.action === 'edit') openItemDialog(item);
+    if (button.dataset.action === 'edit') openEditForm(item);
+    if (button.dataset.action === 'duplicate') openDuplicateForm(item);
     if (button.dataset.action === 'delete') askDelete(item);
+  });
+
+  els['stat-grid'].addEventListener('click', (event) => {
+    const button = event.target.closest('[data-jump]');
+    if (!button) return;
+    jumpToItems(JSON.parse(button.dataset.jump));
+  });
+  els['stats-tables'].addEventListener('click', (event) => {
+    const row = event.target.closest('tr[data-jump]');
+    if (!row) return;
+    jumpToItems(JSON.parse(row.dataset.jump));
+  });
+  $('btn-share-stats').addEventListener('click', () => {
+    shareStats().catch((error) => {
+      els['stats-msg'].hidden = false;
+      els['stats-msg'].textContent = error.message || 'Could not share stats.';
+    });
+  });
+  $('btn-close-stats-text').addEventListener('click', () => {
+    els['stats-text-box'].hidden = true;
   });
 
   els['item-form'].elements.type.addEventListener('change', () => {
     renderTypeFields(els['item-form'].elements.type.value, {});
   });
   els['item-form'].addEventListener('submit', saveForm);
-  $('btn-cancel-form').addEventListener('click', closeItemDialog);
   $('btn-cancel-delete').addEventListener('click', () => {
     state.pendingDeleteId = null;
     els['delete-dialog'].close();
   });
   $('btn-confirm-delete').addEventListener('click', confirmDelete);
   $('btn-close-io').addEventListener('click', () => els['io-dialog'].close());
+  els['toast-view'].addEventListener('click', () => {
+    if (state.lastSavedId) viewSavedItem(state.lastSavedId);
+  });
+  $('toast-close').addEventListener('click', hideToast);
 
-  $('btn-export-json').addEventListener('click', () => {
-    downloadFile(`cubby-backup-${new Date().toISOString().slice(0, 10)}.json`, serializeJsonExport(state.items), 'application/json');
-    toast('JSON backup downloaded');
+  document.querySelectorAll('[data-io="export-json"]').forEach((button) => {
+    button.addEventListener('click', exportJson);
   });
-  $('btn-export-csv').addEventListener('click', () => {
-    downloadFile(`cubby-inventory-${new Date().toISOString().slice(0, 10)}.csv`, serializeCsvExport(state.items), 'text/csv');
-    toast('CSV export downloaded');
+  document.querySelectorAll('[data-io="export-csv"]').forEach((button) => {
+    button.addEventListener('click', exportCsv);
   });
-  els['import-file'].addEventListener('change', async () => {
-    const file = els['import-file'].files?.[0];
-    els['import-file'].value = '';
-    if (file) await onImportFile(file);
+  document.querySelectorAll('.import-file').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.value = '';
+      if (file) await onImportFile(file);
+    });
   });
 
   document.querySelectorAll('dialog').forEach((dialog) => {
@@ -517,12 +855,15 @@ async function boot() {
   bindOnlineStatus(els['status-pill']);
   buildBaseForm();
   bindEvents();
-  renderTypeFields('clothes', {});
+  fillForm(null);
+  updateFormChrome();
+  showTab('items');
 
   try {
     const db = await openDb();
     state.store = wrapIndexedDb(db);
     await reloadItems();
+    showTab(liveItems(state.items).length ? 'items' : 'new');
   } catch (error) {
     toast('Could not open local storage.');
     console.error(error);

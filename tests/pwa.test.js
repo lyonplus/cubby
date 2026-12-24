@@ -40,6 +40,13 @@ describe('manifest, HTML, and service worker consistency', () => {
     assert.match(html, /src="\.\/js\/app\.js"/);
     assert.match(html, /id="status-pill"/);
     assert.match(html, /Update available/);
+    assert.match(html, /data-tab="new"/);
+    assert.match(html, /data-tab="items"/);
+    assert.match(html, /data-tab="stats"/);
+    assert.match(html, /\+ Add item/);
+    assert.match(html, /Duplicate last/);
+    assert.match(html, /Editing item/);
+    assert.match(html, /Share \/ Copy stats/);
     assert.equal(html.includes('window.confirm'), false);
     assert.equal(/\b(?:href|src)="\//.test(html), false);
     assert.match(html, /id="update-banner"[^>]*hidden/);
@@ -64,6 +71,7 @@ describe('manifest, HTML, and service worker consistency', () => {
       './js/query.js',
       './js/db.js',
       './js/io.js',
+      './js/stats.js',
       './js/pwa.js',
       './icons/icon-192.png',
       './icons/icon-512.png',
@@ -77,7 +85,7 @@ describe('manifest, HTML, and service worker consistency', () => {
   });
 
   it('keeps JS module imports relative', () => {
-    for (const file of ['js/app.js', 'js/schema.js', 'js/items.js', 'js/query.js', 'js/db.js', 'js/io.js', 'js/pwa.js']) {
+    for (const file of ['js/app.js', 'js/schema.js', 'js/items.js', 'js/query.js', 'js/db.js', 'js/io.js', 'js/stats.js', 'js/pwa.js']) {
       const source = read(file);
       const imports = [...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]);
       for (const spec of imports) {
