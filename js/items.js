@@ -1,0 +1,174 @@
+import { isItemType, normalizeItemInput, validateItemInput } from './schema.js';
+
+export const EXPIRING_SOON_DAYS = 30;
+
+export function nowIso(now = new Date()) {
+  return now.toISOString();
+}
+
+export function createId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function isLive(item) {
+  return Boolean(item) && (item.deletedAt == null || item.deletedAt === '');
+}
+
+export function liveItems(items) {
+  return (items || []).filter(isLive);
+}
+
+export function createItem(input, { now = new Date(), id } = {}) {
+  const check = validateItemInput(input);
+  if (!check.ok) {
+    const error = new Error(check.errors.map((e) => e.message).join(' '));
+    error.errors = check.errors;
+    throw error;
+  }
+  const iso = nowIso(now);
+  return {
+    id: id || input.id || createId(),
+    type: check.value.type,
+    name: check.value.name,
+    location: check.value.location,
+    quantity: check.value.quantity,
+    notes: check.value.notes,
+    fields: check.value.fields,
+    createdAt: input.createdAt || iso,
+    updatedAt: iso,
+    deletedAt: null,
+    pendingSync: true,
+  };
+}
+
+export function updateItem(existing, input, { now = new Date() } = {}) {
+  if (!existing?.id) throw new Error('Cannot update a missing item.');
+  const merged = {
+    ...existing,
+    ...input,
+    fields: input.fields !== undefined ? input.fields : existing.fields,
+    type: input.type !== undefined ? input.type : existing.type,
+  };
+  const check = validateItemInput(merged);
+  if (!check.ok) {
+    const error = new Error(check.errors.map((e) => e.message).join(' '));
+    error.errors = check.errors;
+    throw error;
+  }
+  return {
+    ...existing,
+    type: check.value.type,
+    name: check.value.name,
+    location: check.value.location,
+    quantity: check.value.quantity,
+    notes: check.value.notes,
+    fields: check.value.fields,
+    updatedAt: nowIso(now),
+    deletedAt: existing.deletedAt ?? null,
+    pendingSync: true,
+  };
+}
+
+export function softDeleteItem(existing, { now = new Date() } = {}) {
+  if (!existing?.id) throw new Error('Cannot delete a missing item.');
+  const iso = nowIso(now);
+  return {
+    ...existing,
+    deletedAt: iso,
+    updatedAt: iso,
+    pendingSync: true,
+  };
+}
+
+export function reviveItem(existing, { now = new Date() } = {}) {
+  return {
+    ...existing,
+    deletedAt: null,
+    updatedAt: nowIso(now),
+    pendingSync: true,
+  };
+}
+
+/** Coerce a stored/imported record into the local item shape without bumping clocks. */
+export function coerceStoredItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!id) return null;
+  const type = isItemType(raw.type) ? raw.type : null;
+  if (!type) return null;
+  const normalized = normalizeItemInput({ ...raw, type });
+  if (!normalized.name) return null;
+  if (!Number.isFinite(normalized.quantity) || normalized.quantity < 0) return null;
+
+  const createdAt = typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : nowIso();
+  const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : createdAt;
+  const deletedAt = raw.deletedAt == null || raw.deletedAt === '' ? null : String(raw.deletedAt);
+
+  return {
+    id,
+    type,
+    name: normalized.name,
+    location: normalized.location,
+    quantity: normalized.quantity,
+    notes: normalized.notes,
+    fields: normalized.fields,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    pendingSync: Boolean(raw.pendingSync),
+  };
+}
+
+export function startOfDay(date = new Date()) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function parseDateOnly(value) {
+  if (!value || typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date;
+}
+
+export function expiryDateFor(item) {
+  if (!item?.fields) return null;
+  if (item.type === 'documents' || item.type === 'groceries') return item.fields.expiryDate || null;
+  if (item.type === 'electronics') return item.fields.warrantyUntil || null;
+  return null;
+}
+
+export function daysUntil(dateValue, today = new Date()) {
+  const date = parseDateOnly(dateValue);
+  if (!date) return null;
+  const ms = startOfDay(date) - startOfDay(today);
+  return Math.round(ms / 86400000);
+}
+
+export function expiryStatus(item, today = new Date()) {
+  const dateValue = expiryDateFor(item);
+  const days = daysUntil(dateValue, today);
+  if (days == null) return null;
+  if (days < 0) return 'expired';
+  if (days <= EXPIRING_SOON_DAYS) return 'expiring';
+  return 'ok';
+}
+
+export function isExpiringOrExpired(item, today = new Date()) {
+  const status = expiryStatus(item, today);
+  return status === 'expired' || status === 'expiring';
+}
+
+export function isLowStock(item) {
+  if (!item || item.type !== 'groceries') return false;
+  const restockAt = item.fields?.restockAt;
+  if (restockAt == null || restockAt === '') return false;
+  const threshold = Number(restockAt);
+  if (!Number.isFinite(threshold)) return false;
+  return Number(item.quantity) <= threshold;
+}

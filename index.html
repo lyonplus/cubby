@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f3a34" />
+    <meta name="description" content="Cubby is a lightweight offline-first home inventory for clothes, documents, electronics, and groceries." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Cubby" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./css/app.css" />
+    <title>Cubby</title>
+  </head>
+  <body>
+    <div id="update-banner" class="update-banner" hidden>
+      <p>Update available</p>
+      <button type="button" class="btn btn-primary" data-action="reload-update">Reload</button>
+    </div>
+
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>Cubby</h1>
+          <p class="tagline">Home inventory</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="status-pill" class="status-pill" data-state="online">Online</span>
+        <button type="button" id="btn-io" class="btn btn-ghost">Backup</button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <section id="summary" class="summary" aria-live="polite"></section>
+
+      <section class="toolbar" aria-label="Search and filters">
+        <label class="search-wrap">
+          <span class="sr-only">Search</span>
+          <input id="search" type="search" placeholder="Search name, location, notes, details" enterkeyhint="search" />
+        </label>
+        <div class="filters">
+          <label>
+            <span class="sr-only">Type</span>
+            <select id="filter-type">
+              <option value="">All types</option>
+              <option value="clothes">Clothes</option>
+              <option value="documents">Documents</option>
+              <option value="electronics">Electronics</option>
+              <option value="groceries">Groceries</option>
+            </select>
+          </label>
+          <label>
+            <span class="sr-only">Location</span>
+            <select id="filter-location">
+              <option value="">All locations</option>
+            </select>
+          </label>
+          <label>
+            <span class="sr-only">Status</span>
+            <select id="filter-status">
+              <option value="">All statuses</option>
+              <option value="expiring">Expiring soon / Expired</option>
+              <option value="low-stock">Low stock</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section id="empty-state" class="empty-state" hidden>
+        <h2>Nothing stored yet</h2>
+        <p>Add clothes, documents, electronics, or groceries to start your home inventory.</p>
+      </section>
+
+      <section id="item-list" class="item-list" aria-live="polite"></section>
+    </main>
+
+    <button type="button" id="btn-add" class="fab" aria-label="Add item">+</button>
+
+    <dialog id="item-dialog" class="sheet">
+      <form id="item-form">
+        <div class="sheet-head">
+          <h2 id="form-title">Add item</h2>
+          <button type="button" id="btn-cancel-form" class="btn btn-ghost">Close</button>
+        </div>
+        <p id="form-errors" class="form-errors" hidden></p>
+        <div id="base-fields" class="form-grid"></div>
+        <div id="type-fields" class="form-grid type-fields"></div>
+        <div class="sheet-actions">
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" class="confirm">
+      <h2>Delete item?</h2>
+      <p><strong id="delete-name"></strong> will be removed from your inventory. You can restore it later from a backup.</p>
+      <div class="sheet-actions">
+        <button type="button" id="btn-cancel-delete" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-confirm-delete" class="btn btn-danger">Delete</button>
+      </div>
+    </dialog>
+
+    <dialog id="io-dialog" class="sheet">
+      <div class="sheet-head">
+        <h2>Backup & export</h2>
+        <button type="button" id="btn-close-io" class="btn btn-ghost">Close</button>
+      </div>
+      <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
+      <div class="io-actions">
+        <button type="button" id="btn-export-json" class="btn btn-primary">Export JSON</button>
+        <button type="button" id="btn-export-csv" class="btn btn-ghost">Export CSV</button>
+        <label class="btn btn-ghost file-btn">
+          Import JSON
+          <input id="import-file" type="file" accept="application/json,.json" />
+        </label>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" hidden role="status"></div>
+    <datalist id="location-suggestions"></datalist>
+
+    <noscript>
+      <p class="noscript">Cubby needs JavaScript to store and search your inventory.</p>
+    </noscript>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
