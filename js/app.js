@@ -547,7 +547,7 @@ function renderStats() {
   );
 
   els['stats-tables'].replaceChildren(
-    statsTable('By type', stats.byType, (row) => ({ type: row.key })),
+    statsTable('By type', stats.byType, (row) => ({ type: row.key }), { spanAll: true }),
     statsTable('By location', stats.byLocation, (row) => ({ location: row.key }), { spanAll: true }),
     statsTable('By status', stats.byStatus, (row) => ({ status: row.key }), { spanAll: true }),
   );
@@ -577,6 +577,7 @@ async function reloadItems() {
 
 function showTab(name) {
   state.tab = name;
+  hideToast();
   els['view-new'].hidden = name !== 'new';
   els['view-items'].hidden = name !== 'items';
   els['view-stats'].hidden = name !== 'stats';

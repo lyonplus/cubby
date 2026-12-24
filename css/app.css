@@ -413,6 +413,7 @@ dialog::backdrop {
 .type-fields-title {
   margin: 4px 0 0;
   font-size: 0.95rem;
+  grid-column: 1 / -1;
 }
 
 .form-errors {
