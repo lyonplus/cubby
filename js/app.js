@@ -30,6 +30,7 @@ import { computeStats, statsSummaryText } from './stats.js';
 import { openDb, wrapIndexedDb } from './db.js';
 import { applyImport, parseImportJson, serializeCsvExport, serializeJsonExport } from './io.js';
 import { bindOnlineStatus, isStandalone, registerServiceWorker } from './pwa.js';
+import { createSyncController } from './sync.js';
 
 const state = {
   store: null,
@@ -40,6 +41,7 @@ const state = {
   pendingDeleteId: null,
   lastSavedId: null,
   highlightId: null,
+  sync: null,
 };
 
 const els = {};
@@ -51,6 +53,10 @@ function $(id) {
 function cacheElements() {
   [
     'status-pill',
+    'sync-pill',
+    'sync-dialog',
+    'btn-sync-now',
+    'btn-sync-now-stats',
     'update-banner',
     'search',
     'filter-type',
@@ -638,6 +644,7 @@ async function saveForm(event) {
     setFormNote('');
     updateFormChrome();
     await reloadItems();
+    state.sync?.scheduleSync();
   } catch (error) {
     showFormErrors(error.errors || [{ message: error.message }]);
   }
@@ -657,6 +664,7 @@ async function confirmDelete() {
   state.pendingDeleteId = null;
   toast('Item deleted');
   await reloadItems();
+  state.sync?.scheduleSync();
 }
 
 async function onImportFile(file) {
@@ -671,6 +679,7 @@ async function onImportFile(file) {
   toast(`Imported: ${result.stats.inserted} new, ${result.stats.updated} updated, ${result.stats.kept} kept.${extra}`);
   els['io-dialog'].close();
   await reloadItems();
+  state.sync?.scheduleSync();
 }
 
 function exportJson() {
@@ -839,6 +848,9 @@ function bindEvents() {
       if (event.target === dialog) dialog.close();
     });
   });
+
+  els['btn-sync-now']?.addEventListener('click', () => state.sync?.onSyncNowClick());
+  els['btn-sync-now-stats']?.addEventListener('click', () => state.sync?.onSyncNowClick());
 }
 
 function buildBaseForm() {
@@ -864,6 +876,20 @@ async function boot() {
     state.store = wrapIndexedDb(db);
     await reloadItems();
     showTab(liveItems(state.items).length ? 'items' : 'new');
+    state.sync = createSyncController({
+      store: state.store,
+      statusEl: els['sync-pill'],
+      onItemsChanged: async () => {
+        const hadLive = liveItems(state.items).length;
+        await reloadItems();
+        if (!hadLive && liveItems(state.items).length && state.tab === 'new' && !state.editingId && !formHasContent()) {
+          showTab('items');
+        }
+      },
+      toast,
+    });
+    state.sync.bindSettingsDialog(els['sync-dialog']);
+    state.sync.start();
   } catch (error) {
     toast('Could not open local storage.');
     console.error(error);

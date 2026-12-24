@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cubby
+  namespace: cubby
+data:
+  ADDR: ":8080"
+  # The image already contains the PWA. Set this empty to serve the API only.
+  STATIC_DIR: "/srv"
+  # Browsers on another origin (the GitHub Pages copy) need their origin listed.
+  # Same-origin use, when the page is served by this pod, does not need an entry.
+  CORS_ALLOWED_ORIGINS: "https://lyonplus.github.io"

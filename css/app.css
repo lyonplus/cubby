@@ -126,6 +126,40 @@ button, .file-btn, select, input, textarea {
   color: var(--danger);
 }
 
+.sync-pill[data-state="local"] {
+  background: #efe6d8;
+  color: var(--muted);
+}
+
+.sync-pill[data-state="synced"] {
+  background: #dceadf;
+  color: var(--ok);
+}
+
+.sync-pill[data-state="pending"],
+.sync-pill[data-state="syncing"] {
+  background: #f6e4c8;
+  color: var(--warn);
+}
+
+.sync-pill[data-state="error"],
+.sync-pill[data-state="offline"] {
+  background: #f3ddd4;
+  color: var(--danger);
+}
+
+#sync-dialog .field { margin-bottom: 10px; }
+#sync-dialog input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+#sync-msg[data-kind="err"] { color: var(--danger); }
+#sync-msg[data-kind="ok"] { color: var(--ok); }
+.hint { font-weight: 500; color: var(--muted); }
+
 .update-banner {
   display: flex;
   align-items: center;

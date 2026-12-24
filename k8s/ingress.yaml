@@ -1,0 +1,26 @@
+# k3s includes Traefik. Point cubby.home.arpa at the cluster, then apply this file.
+# TLS uses the cubby-home-arpa-tls Secret (leaf cert signed by the lab CA).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cubby
+  namespace: cubby
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - cubby.home.arpa
+      secretName: cubby-home-arpa-tls
+  rules:
+    - host: cubby.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cubby
+                port:
+                  name: http

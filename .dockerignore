@@ -1,0 +1,7 @@
+.git
+.github
+k8s
+tests
+scripts
+**/*_test.go
+node_modules
