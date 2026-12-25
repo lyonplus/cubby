@@ -2,7 +2,7 @@
 
 Cubby is a lightweight, offline-first home inventory PWA for iPhone (Safari / Add to Home Screen) and desktop browsers. Items live in IndexedDB. Optionally, the Go server in this repository keeps a few devices in sync through PostgreSQL.
 
-The app uses a 3-tab layout: **New**, **Items**, and **Stats**. Add, duplicate, edit, and delete items from those tabs. The Stats tab shows tappable totals and breakdowns, plus sync and backup tools.
+The app uses a tab layout: **New**, **Items**, and **Stats**. Admins also see **Users**. Add, duplicate, edit, and delete items from those tabs. Tap an item card to open its detail and history. The Stats tab shows tappable totals and breakdowns, plus sync and backup tools.
 
 Open the cluster copy at [https://cubby.home.arpa](https://cubby.home.arpa) once it is deployed. The GitHub Pages copy stays at [https://lyonplus.github.io/cubby/](https://lyonplus.github.io/cubby/).
 
@@ -25,16 +25,17 @@ npm test
 go test ./...
 ```
 
-`npm test` uses Node’s built-in test runner and covers the type schema, search/filters, expiry and low-stock rules, item duplicate/edit/delete, statistics, JSON/CSV import-export, PWA asset consistency, and the sync merge rules.
+`npm test` uses Node’s built-in test runner and covers the type schema, search/filters, expiry and low-stock rules, item duplicate/edit/delete, statistics, JSON/CSV import-export, PWA asset consistency, local history diffs, history sync helpers, attribution labels, and the sync merge rules.
 
-`go test ./...` checks push, pull, last-write-wins, tombstones, idempotent upserts, auth, CORS, static files, and handlers without a database you already run. If `initdb` is on `PATH` or under `/usr/lib/postgresql`, the SQL tests also start a temporary Postgres, apply the migration twice, and run the same sync cases against it. Without those binaries, that part is skipped and the rest still pass.
+`go test ./...` checks push, pull, last-write-wins, tombstones, idempotent upserts, session login, password hashing, login rate limiting, session expiry and revocation, admin-only user APIs, createdBy/updatedBy stamping, history push/pull/dedupe, CORS, static files, and handlers without a database you already run. If `initdb` is on `PATH` or under `/usr/lib/postgresql`, the SQL tests also start a temporary Postgres, apply the migrations twice, upgrade a database that already has items, and run the same sync cases against it. Without those binaries, that part is skipped and the rest still pass.
 
 ## Data model
 
 IndexedDB database `cubby`:
 
 - `items` — one record per inventory item
-- `meta` — sync cursor `syncRev` and `lastSyncAt`
+- `history` — local edit history, including offline edits
+- `meta` — sync cursors `syncRev` and `historyRev`, the cached user directory, and `lastSyncAt`
 
 Each item:
 
@@ -50,11 +51,15 @@ Each item:
 | `createdAt` | ISO timestamp |
 | `updatedAt` | ISO timestamp used for last-write-wins |
 | `deletedAt` | `null` while live; ISO timestamp when soft-deleted (sync tombstone) |
+| `createdBy` | User id of the creator, stamped by the server. Existing rows stay `null` and show as **Unknown** |
+| `updatedBy` | User id of the last editor, stamped by the server |
 | `pendingSync` | `true` after a local create, edit, delete, or accepted import |
 
 Deletes are soft deletes: the record stays in IndexedDB with `deletedAt` set so sync can propagate the tombstone. The server never hard-deletes a row on sync.
 
-JSON export writes `{ app, version, exportedAt, items }`, including tombstones. Import validates records and merges by `id`, keeping the newer `updatedAt`. CSV export includes live items only.
+Each history entry has an `id`, `itemId`, `action` (`create`, `update`, `delete`, or `restore`), client edit time `at`, and `changes` listing each changed field as old → new, including type-specific `fields.*` keys. The client records history locally, including offline. On the next sync the server attributes each entry to the signed-in user and ignores any client-claimed user id. Edits made while signed out are marked as attributed on sign-in.
+
+JSON export writes `{ app, version, exportedAt, items, history }`, including tombstones. Import validates records and merges by `id`, keeping the newer `updatedAt`. History entries merge by entry id. CSV export includes live items only, plus `createdBy` and `updatedBy` display names.
 
 ### v1 types
 
@@ -71,7 +76,9 @@ Type definitions live in `js/schema.js`. Add a new type there and the form, sear
 
 ## Sync
 
-Sync is off until a server answers. On the GitHub Pages copy, open **Sync settings**, paste the cluster address (`https://cubby.home.arpa`), and the bearer token if the server has one. Leave the address blank when the page is already opened from the Go server: the app calls `/healthz` on that same origin and, if it gets `{"status":"ok"}`, syncs there.
+Sync is off until a server answers **and** this device is signed in. The app still works fully offline and local-only when nobody is signed in.
+
+On the GitHub Pages copy, open **Sync settings**, paste the cluster address (`https://cubby.home.arpa`), then sign in with a username and password. Leave the address blank when the page is already opened from the Go server: the app calls `/healthz` on that same origin and, if it gets `{"status":"ok"}`, uses that server.
 
 The phone keeps working with no network. Changes are marked pending and upload when the device is online again:
 
@@ -80,11 +87,13 @@ The phone keeps working with no network. Changes are marked pending and upload w
 - about 1.5 seconds after a local save, edit, import, or delete
 - when you tap **Sync now**
 
-Deletes are tombstones (`deletedAt`), not hard removals, so other devices drop the row on the next pull. Two edits of the same id: the later `updatedAt` wins. If the clocks are equal, the copy already stored on the server stays. The pull cursor is a server `syncRev` stored in `meta`, so a slow clock still receives every change.
+Deletes are tombstones (`deletedAt`), not hard removals, so other devices drop the row on the next pull. Two edits of the same id: the later `updatedAt` wins. If the clocks are equal, the copy already stored on the server stays. The pull cursor is a server `syncRev` stored in `meta`, so a slow clock still receives every change. History uses its own `historyRev` cursor and is deduped by entry id.
 
-The token is saved in this browser's localStorage. Clearing site data clears it.
+The session token is saved in this browser's localStorage. Sessions are bearer tokens, not cookies, so the GitHub Pages origin can sync cross-origin. Sessions last 180 days and slide forward while the device keeps using the server. Clearing site data clears the session.
 
-A small **Online** / **Offline** pill sits next to a sync pill (**Local only**, **Synced**, a pending count, **Syncing…**, **Offline**, or **Sync error**). On the cluster the API requires `API_TOKEN`, so paste that token in Sync settings. Until then the pill stays **Local only**.
+A small **Online** / **Offline** pill sits next to a sync pill (**Local only**, **Synced**, a pending count, **Syncing…**, **Offline**, or **Sync error**) and, when signed in, the user's display name. Until someone signs in, the pill stays **Local only**.
+
+The old shared `API_TOKEN` is no longer accepted for sync. Existing devices should open **Sync settings**, ignore any saved bearer token, and sign in.
 
 ## Server
 
@@ -92,9 +101,18 @@ The API is a small Go process. It serves the PWA and the sync API from the same 
 
 | | |
 | --- | --- |
-| `GET /healthz` | `{"status":"ok","db":"ok"}` when Postgres answers. `503` otherwise. No token required, so kube probes can call it. |
-| `GET /api/v1/sync?since=0&limit=500` | Rows with `syncRev` greater than `since`, including tombstones. `cursor` is the `syncRev` to send next time. `hasMore` means call again. |
-| `POST /api/v1/sync` | `{"items":[ ... ]}`. Upsert by `id`. Replay of the same `updatedAt` and body is `unchanged` and does not move the cursor. |
+| `GET /healthz` | `{"status":"ok","db":"ok"}` when Postgres answers. `503` otherwise. No session required, so kube probes can call it. |
+| `POST /api/v1/login` | Username and password. Returns a session token and the user. |
+| `POST /api/v1/logout` | Revokes the current session. |
+| `GET /api/v1/me` | The signed-in user. |
+| `POST /api/v1/password` | Change your own password. |
+| `GET /api/v1/directory` | Id and display name for every user, used for attribution labels. |
+| `GET/POST /api/v1/users` | Admin: list or create users. |
+| `PATCH /api/v1/users/{id}` | Admin: display name, role, disable/enable. |
+| `POST /api/v1/users/{id}/password` | Admin: reset a password and revoke that user's sessions. |
+| `POST /api/v1/users/{id}/revoke-sessions` | Admin: revoke that user's sessions. |
+| `GET /api/v1/sync?since=0&historySince=0&limit=500` | Items and history with rev greater than the cursors, including tombstones. |
+| `POST /api/v1/sync` | `{"items":[ ... ], "history":[ ... ]}`. Upsert items by `id`. History is insert-once by entry id. |
 
 A push response is not a cursor. Advance the cursor only from a pull, or a row another device wrote earlier can be skipped.
 
@@ -109,17 +127,40 @@ A push response is not a cursor. Advance the cursor only from a pull, or a row a
   "fields": { "brand": "Uniqlo", "color": "navy", "size": "M" },
   "createdAt": "2026-12-24T03:00:00Z",
   "updatedAt": "2026-12-24T03:04:00Z",
-  "deletedAt": null
+  "deletedAt": null,
+  "createdBy": "user-id",
+  "updatedBy": "user-id"
 }
 ```
 
-Auth: set `API_TOKEN` and clients send `Authorization: Bearer <token>`. When `API_TOKEN` is unset or empty, the API is open. That is for a laptop. Set a long random token on the cluster. Sync endpoints then return `401` without a valid bearer token.
+Auth: sign in with username and password. The client sends `Authorization: Bearer <session token>`. Sync and the other `/api/v1/*` routes except login return `401` without a valid session. Passwords are hashed with bcrypt. Failed logins back off after repeated attempts.
 
-CORS: `CORS_ALLOWED_ORIGINS` is a comma-separated list, or `*`. Leave it empty for same-origin only. The GitHub Pages origin is `https://lyonplus.github.io`.
+The server stamps `createdBy` and `updatedBy` from the session and ignores client-claimed user ids.
+
+CORS: `CORS_ALLOWED_ORIGINS` is a comma-separated list, or `*`. Leave it empty for same-origin only. The GitHub Pages origin is `https://lyonplus.github.io`. Preflight allows the `Authorization` header.
 
 `STATIC_DIR` serves the PWA from the same process. Leave it unset to run the API alone.
 
 `ADDR` defaults to `:8080`. `PORT` is used when `ADDR` is unset.
+
+`API_TOKEN` is ignored if it is still present in the environment.
+
+### First admin
+
+The process does not create a default user. After the server is up, add the first admin. The password is read from a terminal prompt (no echo), from stdin, or from `--password-file`. It is never printed.
+
+```bash
+# Interactive prompt, password is not echoed:
+cubby user add --username joe --admin --display-name Joe
+
+# From a file:
+cubby user add --username joe --admin --password-file /root/cubby-admin.password
+
+# Reset a password later:
+cubby user reset-password --username joe
+```
+
+On the cluster, run the same commands with `kubectl exec` (see Upgrade below).
 
 ### Run it locally
 
@@ -127,13 +168,18 @@ Postgres has to be reachable. The process creates its tables on startup (and cre
 
 ```bash
 export DATABASE_URL='postgres://cubby:dev@127.0.0.1:5432/cubby?sslmode=disable'
-export API_TOKEN=''          # empty disables the bearer check
 export STATIC_DIR="$(pwd)"   # serve this folder
 export ADDR=:8080
 go run ./server
 ```
 
-Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The sync pill should leave **Local only** on its own. Add an item and it should land in `items`.
+In another terminal, create a user (from the repo root, with the same `DATABASE_URL`):
+
+```bash
+printf '%s\n' 'password1' | go run ./server user add --username joe --admin --display-name Joe
+```
+
+Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/). Open **Sync settings**, sign in as `joe`, and the sync pill should leave **Local only**. Add an item and it should land in `items`.
 
 From another folder (or the GitHub Pages site), set the server address to `http://127.0.0.1:8080` in Sync settings. For that cross-origin case, start the server with `CORS_ALLOWED_ORIGINS` set to the page's origin.
 
@@ -142,17 +188,16 @@ From another folder (or the GitHub Pages site), set the server address to `http:
 The image is meant for nerdctl/buildkit and is pushed to the in-house registry:
 
 ```bash
-TAG=v1
+TAG=v2
 nerdctl build -t gitea.home.arpa:3000/lchen/cubby:${TAG} .
 nerdctl push gitea.home.arpa:3000/lchen/cubby:${TAG}
 ```
 
-`docker build` works the same way if that is what the node uses. The image runs as uid 65532 and already contains the PWA (`STATIC_DIR=/srv`). Pass `DATABASE_URL`. Pass `API_TOKEN` when you want the bearer check.
+`docker build` works the same way if that is what the node uses. The image runs as uid 65532 and already contains the PWA (`STATIC_DIR=/srv`). Pass `DATABASE_URL`. The binary is `/usr/local/bin/cubby` (also installed as `cubby-server`).
 
 ```bash
 docker run --rm -p 8080:8080 \
   -e DATABASE_URL='postgres://cubby:dev@host.docker.internal:5432/cubby?sslmode=disable' \
-  -e API_TOKEN='' \
   cubby:local
 ```
 
@@ -197,20 +242,19 @@ Do not commit registry credentials.
 ### Build, push, deploy
 
 ```bash
-TAG=v1
+TAG=v2
 nerdctl build -t gitea.home.arpa:3000/lchen/cubby:${TAG} .
 nerdctl push gitea.home.arpa:3000/lchen/cubby:${TAG}
 ```
 
 Set `image:` in `k8s/deployment.yaml` to that tag if it is not `latest`.
 
-Create the app Secret with the real connection string and token. Do not commit those values. `k8s/secret.example.yaml` shows the shape and is not meant to be applied as-is.
+Create the app Secret with the real connection string. Do not commit those values. `k8s/secret.example.yaml` shows the shape and is not meant to be applied as-is. `API_TOKEN` is no longer used; leaving an old value in the Secret is harmless.
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
 kubectl -n cubby create secret generic cubby \
-  --from-literal=DATABASE_URL='postgres://cubby:PASSWORD@192.168.4.132:5432/cubby?sslmode=require' \
-  --from-literal=API_TOKEN="$(openssl rand -hex 32)"
+  --from-literal=DATABASE_URL='postgres://cubby:PASSWORD@192.168.4.132:5432/cubby?sslmode=require'
 # Create cubby-home-arpa-tls in namespace cubby before applying the Ingress.
 kubectl apply -k k8s/
 ```
@@ -219,4 +263,32 @@ kubectl apply -k k8s/
 
 Readiness and liveness both call `/healthz`, which checks Postgres. A database that is down keeps the pod out of the Service and, if it stays down, restarts it. The container listens on 8080, runs as a non-root user, and has a CPU and memory limit.
 
-After the Ingress is up, open [https://cubby.home.arpa](https://cubby.home.arpa). Leave Sync settings blank on that origin, paste the `API_TOKEN`, and tap **Save**. The GitHub Pages copy needs both the cluster address and the token.
+After the Ingress is up, open [https://cubby.home.arpa](https://cubby.home.arpa), create the first admin (below), then sign in from **Sync settings**. The GitHub Pages copy needs the cluster address and a login.
+
+### Upgrade the existing deployment
+
+The new image migrates automatically on start. The migration is additive: it adds `users`, `sessions`, and `item_history`, plus nullable `created_by` / `updated_by` on the existing `items` table. Existing rows stay in place and show as **Unknown** until someone edits them.
+
+1. Build and push a new image, then roll the Deployment to that tag.
+2. Wait until the new pod is Ready. Startup applies `migrations/002_users_history.sql`.
+3. Create the first admin. The password is not echoed:
+
+```bash
+kubectl -n cubby exec -it deploy/cubby -- /usr/local/bin/cubby user add --username joe --admin --display-name Joe
+```
+
+If `exec -it` cannot allocate a terminal, pipe the password on stdin instead:
+
+```bash
+kubectl -n cubby exec -i deploy/cubby -- /usr/local/bin/cubby user add --username joe --admin --display-name Joe --password-file -
+```
+
+Type the password, then Ctrl-D.
+
+4. On each device, open **Sync settings**. Leave any old bearer token unused. Sign in with the new username and password. Devices keep working offline without signing in; those local edits upload on the next successful login and are attributed to whoever signs in.
+
+To reset a password later:
+
+```bash
+kubectl -n cubby exec -it deploy/cubby -- /usr/local/bin/cubby user reset-password --username joe
+```

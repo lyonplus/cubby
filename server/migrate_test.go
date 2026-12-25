@@ -11,50 +11,56 @@ func TestMigrationSQLIsIdempotentAndComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 1 || names[0] != "migrations/001_items.sql" {
+	if len(names) != 2 || names[0] != "migrations/001_items.sql" || names[1] != "migrations/002_users_history.sql" {
 		t.Fatalf("migrations: %v", names)
 	}
-	body, err := migrationFS.ReadFile(names[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	sql := string(body)
-	upper := strings.ToUpper(sql)
-	if strings.Contains(upper, "DROP ") {
-		t.Fatal("migration must not drop objects")
-	}
-	stmts := splitSQL(sql)
-	if len(stmts) < 4 {
-		t.Fatalf("expected several statements, got %d", len(stmts))
-	}
-	var creates int
-	for _, stmt := range stmts {
-		u := strings.ToUpper(strings.TrimSpace(stmt))
-		switch {
-		case strings.HasPrefix(u, "CREATE TABLE"), strings.HasPrefix(u, "CREATE SEQUENCE"), strings.HasPrefix(u, "CREATE INDEX"):
-			creates++
-			if !strings.Contains(u, "IF NOT EXISTS") {
-				t.Fatalf("not idempotent:\n%s", stmt)
+	var sql strings.Builder
+	for _, name := range names {
+		body, err := migrationFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sql.Write(body)
+		sql.WriteByte('\n')
+		upper := strings.ToUpper(string(body))
+		if strings.Contains(upper, "DROP ") {
+			t.Fatal("migration must not drop objects")
+		}
+		stmts := splitSQL(string(body))
+		if len(stmts) < 4 {
+			t.Fatalf("%s: expected several statements, got %d", name, len(stmts))
+		}
+		for _, stmt := range stmts {
+			u := strings.ToUpper(strings.TrimSpace(stmt))
+			switch {
+			case strings.HasPrefix(u, "CREATE TABLE"), strings.HasPrefix(u, "CREATE SEQUENCE"), strings.HasPrefix(u, "CREATE INDEX"), strings.HasPrefix(u, "CREATE UNIQUE INDEX"):
+				if !strings.Contains(u, "IF NOT EXISTS") {
+					t.Fatalf("not idempotent:\n%s", stmt)
+				}
+			case strings.HasPrefix(u, "ALTER TABLE") && strings.Contains(u, "ADD COLUMN IF NOT EXISTS"):
+			default:
+				t.Fatalf("unexpected statement:\n%s", stmt)
 			}
-		default:
-			t.Fatalf("unexpected statement:\n%s", stmt)
 		}
 	}
-	if creates < 4 {
-		t.Fatalf("creates %d", creates)
-	}
+	all := sql.String()
 	for _, col := range []string{
 		"id", "type", "name", "location", "quantity", "notes", "fields",
 		"created_at", "updated_at", "deleted_at", "sync_rev",
+		"created_by", "updated_by", "users", "sessions", "item_history",
+		"password_hash", "token_hash", "display_name",
 	} {
-		if !strings.Contains(sql, col) {
+		if !strings.Contains(all, col) {
 			t.Fatalf("schema missing %s", col)
 		}
 	}
-	if !strings.Contains(sql, "items_sync_rev_idx") || !strings.Contains(sql, "schema_migrations") {
+	if !strings.Contains(all, "items_sync_rev_idx") || !strings.Contains(all, "schema_migrations") {
 		t.Fatal("missing sync cursor index or migration table")
 	}
-	if !strings.Contains(strings.ToUpper(sql), "JSONB") {
+	if !strings.Contains(all, "item_history_item_at_idx") {
+		t.Fatal("missing history index on (item_id, at)")
+	}
+	if !strings.Contains(strings.ToUpper(all), "JSONB") {
 		t.Fatal("fields should be JSONB")
 	}
 }

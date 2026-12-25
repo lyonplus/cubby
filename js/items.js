@@ -19,7 +19,7 @@ export function liveItems(items) {
   return (items || []).filter(isLive);
 }
 
-export function createItem(input, { now = new Date(), id } = {}) {
+export function createItem(input, { now = new Date(), id, user = null } = {}) {
   const check = validateItemInput(input);
   if (!check.ok) {
     const error = new Error(check.errors.map((e) => e.message).join(' '));
@@ -38,11 +38,15 @@ export function createItem(input, { now = new Date(), id } = {}) {
     createdAt: input.createdAt || iso,
     updatedAt: iso,
     deletedAt: null,
+    createdBy: user?.id || input.createdBy || null,
+    updatedBy: user?.id || input.updatedBy || null,
+    createdByName: user?.displayName || input.createdByName || '',
+    updatedByName: user?.displayName || input.updatedByName || '',
     pendingSync: true,
   };
 }
 
-export function updateItem(existing, input, { now = new Date() } = {}) {
+export function updateItem(existing, input, { now = new Date(), user = null } = {}) {
   if (!existing?.id) throw new Error('Cannot update a missing item.');
   const merged = {
     ...existing,
@@ -64,28 +68,36 @@ export function updateItem(existing, input, { now = new Date() } = {}) {
     quantity: check.value.quantity,
     notes: check.value.notes,
     fields: check.value.fields,
+    createdBy: existing.createdBy ?? null,
+    updatedBy: user?.id || existing.updatedBy || null,
+    createdByName: existing.createdByName || '',
+    updatedByName: user?.displayName || existing.updatedByName || '',
     updatedAt: nowIso(now),
     deletedAt: existing.deletedAt ?? null,
     pendingSync: true,
   };
 }
 
-export function softDeleteItem(existing, { now = new Date() } = {}) {
+export function softDeleteItem(existing, { now = new Date(), user = null } = {}) {
   if (!existing?.id) throw new Error('Cannot delete a missing item.');
   const iso = nowIso(now);
   return {
     ...existing,
     deletedAt: iso,
     updatedAt: iso,
+    updatedBy: user?.id || existing.updatedBy || null,
+    updatedByName: user?.displayName || existing.updatedByName || '',
     pendingSync: true,
   };
 }
 
-export function reviveItem(existing, { now = new Date() } = {}) {
+export function reviveItem(existing, { now = new Date(), user = null } = {}) {
   return {
     ...existing,
     deletedAt: null,
     updatedAt: nowIso(now),
+    updatedBy: user?.id || existing.updatedBy || null,
+    updatedByName: user?.displayName || existing.updatedByName || '',
     pendingSync: true,
   };
 }
@@ -116,6 +128,10 @@ export function coerceStoredItem(raw) {
     createdAt,
     updatedAt,
     deletedAt,
+    createdBy: raw.createdBy ? String(raw.createdBy) : null,
+    updatedBy: raw.updatedBy ? String(raw.updatedBy) : null,
+    createdByName: raw.createdByName ? String(raw.createdByName) : '',
+    updatedByName: raw.updatedByName ? String(raw.updatedByName) : '',
     pendingSync: Boolean(raw.pendingSync),
   };
 }

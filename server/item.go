@@ -22,18 +22,24 @@ var itemTypes = map[string]struct{}{
 // deletedAt is a soft-delete tombstone; null means the row is live.
 // syncRev is assigned by the server and is the incremental pull cursor.
 // pendingSync is a client-only flag and is ignored if a push includes it.
+// createdBy and updatedBy are stamped by the server from the session and
+// any client-claimed values are ignored. Existing rows stay null.
 type Item struct {
-	ID        string          `json:"id"`
-	Type      string          `json:"type"`
-	Name      string          `json:"name"`
-	Location  string          `json:"location"`
-	Quantity  float64         `json:"quantity"`
-	Notes     string          `json:"notes"`
-	Fields    json.RawMessage `json:"fields"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
-	DeletedAt *time.Time      `json:"deletedAt"`
-	SyncRev   int64           `json:"syncRev,omitempty"`
+	ID            string          `json:"id"`
+	Type          string          `json:"type"`
+	Name          string          `json:"name"`
+	Location      string          `json:"location"`
+	Quantity      float64         `json:"quantity"`
+	Notes         string          `json:"notes"`
+	Fields        json.RawMessage `json:"fields"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+	DeletedAt     *time.Time      `json:"deletedAt"`
+	CreatedBy     *string         `json:"createdBy"`
+	UpdatedBy     *string         `json:"updatedBy"`
+	CreatedByName string          `json:"createdByName,omitempty"`
+	UpdatedByName string          `json:"updatedByName,omitempty"`
+	SyncRev       int64           `json:"syncRev,omitempty"`
 }
 
 func (it Item) MarshalJSON() ([]byte, error) {
@@ -46,7 +52,25 @@ func (it Item) MarshalJSON() ([]byte, error) {
 		out.DeletedAt = &t
 	}
 	out.Fields = canonicalFields(out.Fields)
+	out.CreatedBy = cloneStringPtr(out.CreatedBy)
+	out.UpdatedBy = cloneStringPtr(out.UpdatedBy)
 	return json.Marshal(out)
+}
+
+func cloneStringPtr(v *string) *string {
+	if v == nil || strings.TrimSpace(*v) == "" {
+		return nil
+	}
+	s := *v
+	return &s
+}
+
+func stringPtr(v string) *string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	s := v
+	return &s
 }
 
 func normTime(t time.Time) time.Time {
@@ -150,6 +174,29 @@ func samePayload(a, b Item) bool {
 		return false
 	}
 	return bytes.Equal(canonicalFields(a.Fields), canonicalFields(b.Fields))
+}
+
+func stampItem(existing *Item, incoming Item, actor *User) Item {
+	incoming.CreatedByName = ""
+	incoming.UpdatedByName = ""
+	if actor == nil {
+		if existing != nil {
+			incoming.CreatedBy = cloneStringPtr(existing.CreatedBy)
+			incoming.UpdatedBy = cloneStringPtr(existing.UpdatedBy)
+		} else {
+			incoming.CreatedBy = nil
+			incoming.UpdatedBy = nil
+		}
+		return incoming
+	}
+	id := actor.ID
+	if existing == nil || existing.CreatedBy == nil {
+		incoming.CreatedBy = stringPtr(id)
+	} else {
+		incoming.CreatedBy = cloneStringPtr(existing.CreatedBy)
+	}
+	incoming.UpdatedBy = stringPtr(id)
+	return incoming
 }
 
 func sameDeleted(a, b *time.Time) bool {

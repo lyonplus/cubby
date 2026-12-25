@@ -31,10 +31,22 @@ import { openDb, wrapIndexedDb } from './db.js';
 import { applyImport, parseImportJson, serializeCsvExport, serializeJsonExport } from './io.js';
 import { bindOnlineStatus, isStandalone, registerServiceWorker } from './pwa.js';
 import { createSyncController } from './sync.js';
+import { currentUser, isAdmin, createUser, listUsers, resetUserPassword, revokeUserSessions, updateUser } from './auth.js';
+import {
+  changeLines,
+  createHistoryEntry,
+  displayUserName,
+  formatLocalDateTime,
+  historyActorLabel,
+  historyForItem,
+} from './history.js';
 
 const state = {
   store: null,
   items: [],
+  history: [],
+  directory: [],
+  detailId: null,
   tab: 'items',
   filters: emptyFilters(),
   editingId: null,
@@ -54,6 +66,7 @@ function cacheElements() {
   [
     'status-pill',
     'sync-pill',
+    'user-pill',
     'sync-dialog',
     'btn-sync-now',
     'btn-sync-now-stats',
@@ -88,6 +101,7 @@ function cacheElements() {
     'view-new',
     'view-items',
     'view-stats',
+    'view-users',
     'stat-grid',
     'stats-tables',
     'stats-msg',
@@ -421,6 +435,7 @@ function renderList() {
     card.className = 'item-card';
     if (state.highlightId === item.id) card.classList.add('highlight');
     card.dataset.id = item.id;
+    card.tabIndex = 0;
 
     const top = document.createElement('div');
     top.className = 'item-top';
@@ -435,6 +450,10 @@ function renderList() {
     meta.className = 'item-meta';
     meta.textContent = itemMeta(item);
 
+    const people = document.createElement('p');
+    people.className = 'item-people';
+    people.textContent = peopleLine(item);
+
     const chips = document.createElement('div');
     chips.className = 'item-chips';
     for (const chip of statusChips(item)) {
@@ -448,9 +467,9 @@ function renderList() {
       const notes = document.createElement('p');
       notes.className = 'item-notes';
       notes.textContent = item.notes;
-      card.append(top, meta, chips, notes);
+      card.append(top, meta, people, chips, notes);
     } else {
-      card.append(top, meta, chips);
+      card.append(top, meta, people, chips);
     }
 
     const actions = document.createElement('div');
@@ -576,9 +595,65 @@ function render() {
   renderStats();
 }
 
+function peopleLine(item) {
+  const created = item.createdByName || displayUserName(item.createdBy, state.directory);
+  const updated = item.updatedByName || displayUserName(item.updatedBy, state.directory);
+  return `Added by ${created} · Last edited by ${updated}`;
+}
+
 async function reloadItems() {
   state.items = await state.store.getAllItems();
+  state.history = state.store.getAllHistory ? await state.store.getAllHistory() : [];
+  state.directory = (await state.store.getMeta('userDirectory', [])) || [];
   render();
+  renderUserChrome();
+}
+
+function renderUserChrome() {
+  const user = currentUser();
+  if (els['user-pill']) {
+    els['user-pill'].hidden = !user;
+    els['user-pill'].textContent = user ? (user.displayName || user.username) : '';
+  }
+  const admin = isAdmin(user);
+  const tab = document.getElementById('tab-users');
+  if (tab) tab.hidden = !admin;
+  if (!admin && state.tab === 'users') showTab('stats');
+}
+
+function openItemDetail(item) {
+  state.detailId = item.id;
+  const dialog = document.getElementById('item-dialog');
+  document.getElementById('item-detail-title').textContent = item.name;
+  document.getElementById('item-detail-meta').textContent = itemMeta(item);
+  document.getElementById('item-detail-people').textContent = peopleLine(item);
+  const notes = document.getElementById('item-detail-notes');
+  notes.hidden = !item.notes;
+  notes.textContent = item.notes || '';
+  const host = document.getElementById('item-history');
+  const entries = historyForItem(state.history, item.id);
+  host.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'form-note';
+    empty.textContent = 'No history recorded yet.';
+    host.append(empty);
+  } else {
+    for (const entry of entries) {
+      const row = document.createElement('article');
+      row.className = 'history-entry';
+      const head = document.createElement('strong');
+      head.textContent = `${formatLocalDateTime(entry.at)} · ${historyActorLabel(entry, state.directory)} · ${entry.action}`;
+      row.append(head);
+      for (const line of changeLines(entry.changes)) {
+        const p = document.createElement('p');
+        p.textContent = line.text;
+        row.append(p);
+      }
+      host.append(row);
+    }
+  }
+  dialog.showModal();
 }
 
 function showTab(name) {
@@ -587,6 +662,7 @@ function showTab(name) {
   els['view-new'].hidden = name !== 'new';
   els['view-items'].hidden = name !== 'items';
   els['view-stats'].hidden = name !== 'stats';
+  if (els['view-users']) els['view-users'].hidden = name !== 'users';
   els.tabbar.querySelectorAll('button').forEach((button) => {
     const on = button.dataset.tab === name;
     button.classList.toggle('active', on);
@@ -595,6 +671,7 @@ function showTab(name) {
   });
   if (name === 'stats') renderStats();
   if (name === 'items') renderList();
+  if (name === 'users') renderUsers().catch((error) => toast(error.message || 'Could not load users.'));
   try {
     window.scrollTo(0, 0);
   } catch {
@@ -629,14 +706,17 @@ async function saveForm(event) {
   }
   try {
     let saved;
+    const user = currentUser();
     if (state.editingId) {
       const existing = state.items.find((item) => item.id === state.editingId);
-      saved = updateItem(existing, check.value);
+      saved = updateItem(existing, check.value, { user });
       await state.store.putItem(saved);
+      await recordHistory({ before: existing, after: saved, user });
       toast('Item updated', { viewId: saved.id });
     } else {
-      saved = createItem(check.value);
+      saved = createItem(check.value, { user });
       await state.store.putItem(saved);
+      await recordHistory({ before: null, after: saved, user, action: 'create' });
       toast('Item saved', { viewId: saved.id });
     }
     state.editingId = null;
@@ -660,7 +740,9 @@ async function confirmDelete() {
   const item = state.items.find((entry) => entry.id === state.pendingDeleteId);
   els['delete-dialog'].close();
   if (!item) return;
-  await state.store.putItem(softDeleteItem(item));
+  const deleted = softDeleteItem(item, { user: currentUser() });
+  await state.store.putItem(deleted);
+  await recordHistory({ before: item, after: deleted, user: currentUser(), action: 'delete' });
   state.pendingDeleteId = null;
   toast('Item deleted');
   await reloadItems();
@@ -674,7 +756,7 @@ async function onImportFile(file) {
     toast(parsed.error);
     return;
   }
-  const result = await applyImport(state.store, parsed.items);
+  const result = await applyImport(state.store, parsed.items, parsed.history || []);
   const extra = parsed.rejected?.length ? ` ${parsed.rejected.length} invalid skipped.` : '';
   toast(`Imported: ${result.stats.inserted} new, ${result.stats.updated} updated, ${result.stats.kept} kept.${extra}`);
   els['io-dialog'].close();
@@ -683,13 +765,81 @@ async function onImportFile(file) {
 }
 
 function exportJson() {
-  downloadFile(`cubby-backup-${new Date().toISOString().slice(0, 10)}.json`, serializeJsonExport(state.items), 'application/json');
+  downloadFile(
+    `cubby-backup-${new Date().toISOString().slice(0, 10)}.json`,
+    serializeJsonExport(state.items, { history: state.history }),
+    'application/json',
+  );
   toast('JSON backup downloaded');
 }
 
 function exportCsv() {
-  downloadFile(`cubby-inventory-${new Date().toISOString().slice(0, 10)}.csv`, serializeCsvExport(state.items), 'text/csv');
+  downloadFile(
+    `cubby-inventory-${new Date().toISOString().slice(0, 10)}.csv`,
+    serializeCsvExport(state.items, state.directory),
+    'text/csv',
+  );
   toast('CSV export downloaded');
+}
+
+async function recordHistory({ before, after, user, action }) {
+  if (!state.store?.putHistory) return;
+  const entry = createHistoryEntry({ before, after, user, action, now: new Date(after.updatedAt) });
+  await state.store.putHistory(entry);
+}
+
+async function renderUsers() {
+  const host = document.getElementById('user-list');
+  const msg = document.getElementById('users-msg');
+  if (!host) return;
+  if (!isAdmin()) {
+    host.replaceChildren();
+    return;
+  }
+  const base = await state.sync?.resolveBase();
+  if (!base) {
+    if (msg) {
+      msg.hidden = false;
+      msg.textContent = 'Sign in to manage users.';
+    }
+    return;
+  }
+  try {
+    const users = await listUsers(base);
+    if (msg) msg.hidden = true;
+    host.replaceChildren();
+    for (const user of users) {
+      const card = document.createElement('article');
+      card.className = 'user-card';
+      card.dataset.id = user.id;
+      const title = document.createElement('h3');
+      title.textContent = user.displayName || user.username;
+      const meta = document.createElement('p');
+      meta.textContent = `${user.username} · ${user.role}${user.disabled ? ' · disabled' : ''}`;
+      const actions = document.createElement('div');
+      actions.className = 'user-actions';
+      for (const [action, label] of [
+        ['reset', 'Reset password'],
+        ['role', user.role === 'admin' ? 'Make member' : 'Make admin'],
+        ['disable', user.disabled ? 'Enable' : 'Disable'],
+        ['revoke', 'Revoke sessions'],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-ghost';
+        button.dataset.action = action;
+        button.textContent = label;
+        actions.append(button);
+      }
+      card.append(title, meta, actions);
+      host.append(card);
+    }
+  } catch (error) {
+    if (msg) {
+      msg.hidden = false;
+      msg.textContent = error.message || 'Could not load users.';
+    }
+  }
 }
 
 function showStatsTextBox(text, note) {
@@ -786,9 +936,13 @@ function bindEvents() {
   els['item-list'].addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
     const card = event.target.closest('.item-card');
-    if (!button || !card) return;
+    if (!card) return;
     const item = state.items.find((entry) => entry.id === card.dataset.id && isLive(entry));
     if (!item) return;
+    if (!button) {
+      openItemDetail(item);
+      return;
+    }
     if (button.dataset.action === 'edit') openEditForm(item);
     if (button.dataset.action === 'duplicate') openDuplicateForm(item);
     if (button.dataset.action === 'delete') askDelete(item);
@@ -851,6 +1005,69 @@ function bindEvents() {
 
   els['btn-sync-now']?.addEventListener('click', () => state.sync?.onSyncNowClick());
   els['btn-sync-now-stats']?.addEventListener('click', () => state.sync?.onSyncNowClick());
+  document.getElementById('btn-close-item')?.addEventListener('click', () => document.getElementById('item-dialog')?.close());
+  document.getElementById('btn-detail-edit')?.addEventListener('click', () => {
+    const item = state.items.find((entry) => entry.id === state.detailId && isLive(entry));
+    document.getElementById('item-dialog')?.close();
+    if (item) openEditForm(item);
+  });
+  document.getElementById('btn-add-user')?.addEventListener('click', () => {
+    document.getElementById('user-dialog-title').textContent = 'Add user';
+    document.getElementById('user-username').disabled = false;
+    document.getElementById('user-username').value = '';
+    document.getElementById('user-display').value = '';
+    document.getElementById('user-password').value = '';
+    document.getElementById('user-role').value = 'member';
+    document.getElementById('user-dialog-msg').hidden = true;
+    document.getElementById('user-dialog').showModal();
+  });
+  document.getElementById('btn-close-user')?.addEventListener('click', () => document.getElementById('user-dialog')?.close());
+  document.getElementById('btn-save-user')?.addEventListener('click', async () => {
+    const msg = document.getElementById('user-dialog-msg');
+    const base = await state.sync?.resolveBase();
+    try {
+      await createUser(base, {
+        username: document.getElementById('user-username').value,
+        displayName: document.getElementById('user-display').value,
+        password: document.getElementById('user-password').value,
+        role: document.getElementById('user-role').value,
+      });
+      document.getElementById('user-dialog').close();
+      toast('User added');
+      await renderUsers();
+    } catch (error) {
+      msg.hidden = false;
+      msg.textContent = error.message || 'Could not add user.';
+    }
+  });
+  document.getElementById('user-list')?.addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-action]');
+    const card = event.target.closest('.user-card');
+    if (!button || !card) return;
+    const base = await state.sync?.resolveBase();
+    const id = card.dataset.id;
+    try {
+      if (button.dataset.action === 'reset') {
+        const password = globalThis.prompt?.('New password (at least 8 characters)');
+        if (!password) return;
+        await resetUserPassword(base, id, password);
+        toast('Password reset. That user must sign in again.');
+      } else if (button.dataset.action === 'role') {
+        const makeAdmin = button.textContent.includes('admin');
+        await updateUser(base, id, { role: makeAdmin ? 'admin' : 'member' });
+        toast('Role updated');
+      } else if (button.dataset.action === 'disable') {
+        await updateUser(base, id, { disabled: button.textContent === 'Disable' });
+        toast(button.textContent === 'Disable' ? 'User disabled' : 'User enabled');
+      } else if (button.dataset.action === 'revoke') {
+        await revokeUserSessions(base, id);
+        toast('Sessions revoked');
+      }
+      await renderUsers();
+    } catch (error) {
+      toast(error.message || 'Could not update user.');
+    }
+  });
 }
 
 function buildBaseForm() {
@@ -886,10 +1103,16 @@ async function boot() {
           showTab('items');
         }
       },
+      onSessionChanged: () => {
+        renderUserChrome();
+        if (state.tab === 'users') renderUsers().catch(() => {});
+      },
       toast,
     });
     state.sync.bindSettingsDialog(els['sync-dialog']);
+    state.sync.bindPasswordDialog(document.getElementById('password-dialog'));
     state.sync.start();
+    renderUserChrome();
   } catch (error) {
     toast('Could not open local storage.');
     console.error(error);

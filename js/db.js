@@ -2,14 +2,16 @@
  * IndexedDB persistence for Cubby.
  * Database: cubby
  * Stores:
- *   items — local inventory records (including soft-delete tombstones)
- *   meta  — sync cursor and future Step 2 state (syncRev, lastSyncAt)
+ *   items   — local inventory records (including soft-delete tombstones)
+ *   meta    — sync cursor and session-related state (syncRev, historyRev, lastSyncAt)
+ *   history — local item edit history, including offline edits
  */
 
 export const DB_NAME = 'cubby';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const ITEMS_STORE = 'items';
 export const META_STORE = 'meta';
+export const HISTORY_STORE = 'history';
 
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
@@ -42,6 +44,12 @@ export function openDb(indexedDBImpl = globalThis.indexedDB) {
       }
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(HISTORY_STORE)) {
+        const history = db.createObjectStore(HISTORY_STORE, { keyPath: 'id' });
+        history.createIndex('itemId', 'itemId', { unique: false });
+        history.createIndex('at', 'at', { unique: false });
+        history.createIndex('pendingSync', 'pendingSync', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -78,6 +86,28 @@ export async function putItems(db, items) {
   return items;
 }
 
+export async function getAllHistory(db) {
+  const tx = db.transaction(HISTORY_STORE, 'readonly');
+  const rows = await requestToPromise(tx.objectStore(HISTORY_STORE).getAll());
+  await txDone(tx);
+  return rows || [];
+}
+
+export async function putHistory(db, entry) {
+  const tx = db.transaction(HISTORY_STORE, 'readwrite');
+  tx.objectStore(HISTORY_STORE).put(entry);
+  await txDone(tx);
+  return entry;
+}
+
+export async function putHistoryEntries(db, entries) {
+  const tx = db.transaction(HISTORY_STORE, 'readwrite');
+  const store = tx.objectStore(HISTORY_STORE);
+  for (const entry of entries) store.put(entry);
+  await txDone(tx);
+  return entries;
+}
+
 export async function getMeta(db, key, fallback = null) {
   const tx = db.transaction(META_STORE, 'readonly');
   const row = await requestToPromise(tx.objectStore(META_STORE).get(key));
@@ -101,8 +131,9 @@ export async function setSyncRev(db, syncRev) {
   return setMeta(db, 'syncRev', syncRev);
 }
 
-export function createMemoryStore(seed = []) {
+export function createMemoryStore(seed = [], historySeed = []) {
   const items = new Map(seed.map((item) => [item.id, structuredClone(item)]));
+  const history = new Map(historySeed.map((entry) => [entry.id, structuredClone(entry)]));
   const meta = new Map();
   return {
     async getAllItems() {
@@ -118,6 +149,17 @@ export function createMemoryStore(seed = []) {
     },
     async putItems(list) {
       for (const item of list) items.set(item.id, structuredClone(item));
+      return list;
+    },
+    async getAllHistory() {
+      return [...history.values()].map((entry) => structuredClone(entry));
+    },
+    async putHistory(entry) {
+      history.set(entry.id, structuredClone(entry));
+      return entry;
+    },
+    async putHistoryEntries(list) {
+      for (const entry of list) history.set(entry.id, structuredClone(entry));
       return list;
     },
     async getMeta(key, fallback = null) {
@@ -143,6 +185,9 @@ export function wrapIndexedDb(db) {
     getItem: (id) => getItem(db, id),
     putItem: (item) => putItem(db, item),
     putItems: (items) => putItems(db, items),
+    getAllHistory: () => getAllHistory(db),
+    putHistory: (entry) => putHistory(db, entry),
+    putHistoryEntries: (entries) => putHistoryEntries(db, entries),
     getMeta: (key, fallback) => getMeta(db, key, fallback),
     setMeta: (key, value) => setMeta(db, key, value),
     getSyncRev: () => getSyncRev(db),

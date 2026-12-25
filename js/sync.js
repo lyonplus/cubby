@@ -7,6 +7,20 @@ import {
   mergePull,
   pendingPayload,
 } from './sync-logic.js';
+import {
+  applyHistoryPushResults,
+  mergeHistory,
+  pendingHistoryPayload,
+} from './history.js';
+import {
+  changePassword,
+  clearSession,
+  fetchDirectory,
+  fetchMe,
+  login,
+  logout,
+  readSession,
+} from './auth.js';
 
 export const SYNC_SETTINGS_KEY = 'cubby.syncSettings.v1';
 export const SYNC_DEBOUNCE_MS = 1500;
@@ -33,19 +47,18 @@ export function readSyncSettings() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        return { url: String(parsed.url || ''), token: String(parsed.token || ''), off: Boolean(parsed.off) };
+        return { url: String(parsed.url || ''), off: Boolean(parsed.off) };
       }
     }
   } catch {
     /* ignore */
   }
-  return { url: '', token: '', off: false };
+  return { url: '', off: false };
 }
 
 export function writeSyncSettings(settings) {
   lsSet(SYNC_SETTINGS_KEY, JSON.stringify({
     url: settings.url || '',
-    token: settings.token || '',
     off: Boolean(settings.off),
   }));
 }
@@ -88,7 +101,7 @@ async function syncError(res) {
     body = {};
   }
   let message = body?.error || `Sync failed (${res.status})`;
-  if (res.status === 401) message = 'The server rejected the token.';
+  if (res.status === 401) message = 'Sign in to sync.';
   const error = new Error(message);
   error.status = res.status;
   throw error;
@@ -98,6 +111,7 @@ export function createSyncController({
   store,
   statusEl,
   onItemsChanged,
+  onSessionChanged,
   toast,
 } = {}) {
   let phase = 'local';
@@ -108,14 +122,17 @@ export function createSyncController({
   let probeCache = null;
   let sessionReady = false;
 
-  function pendingCount(items) {
-    return (items || []).filter((item) => item?.pendingSync).length;
+  function pendingCount(items, history) {
+    const itemN = (items || []).filter((item) => item?.pendingSync).length;
+    const histN = (history || []).filter((entry) => entry?.pendingSync).length;
+    return itemN + histN;
   }
 
   async function renderStatus() {
     if (!statusEl) return;
     const items = store ? await store.getAllItems() : [];
-    const n = pendingCount(items);
+    const history = store?.getAllHistory ? await store.getAllHistory() : [];
+    const n = pendingCount(items, history);
     const offline = globalThis.navigator?.onLine === false;
     const configured = Boolean(syncActiveBase()) && sessionReady;
     let text = 'Local only';
@@ -218,34 +235,69 @@ export function createSyncController({
     if (onItemsChanged) await onItemsChanged();
   }
 
+  async function persistHistory(entries) {
+    if (store.putHistoryEntries) await store.putHistoryEntries(entries);
+  }
+
   async function pushAll(base, token) {
     const local = await store.getAllItems();
+    const history = store.getAllHistory ? await store.getAllHistory() : [];
     const batch = pendingPayload(local);
-    if (!batch.length) return;
+    const historyBatch = pendingHistoryPayload(history);
+    if (!batch.length && !historyBatch.length) return;
     const sent = {};
     for (const item of batch) sent[item.id] = item.updatedAt;
-    for (const part of chunk(batch, 200)) {
-      const res = await syncFetch(`${base}/api/v1/sync`, 'POST', { items: part }, token);
+    const itemParts = chunk(batch, 200);
+    const historyParts = chunk(historyBatch, 200);
+    const rounds = Math.max(itemParts.length, historyParts.length, 1);
+    for (let i = 0; i < rounds; i += 1) {
+      const items = itemParts[i] || [];
+      const partHistory = historyParts[i] || [];
+      if (!items.length && !partHistory.length) continue;
+      const res = await syncFetch(`${base}/api/v1/sync`, 'POST', { items, history: partHistory }, token);
       if (!res.ok) await syncError(res);
       const body = await res.json();
-      const current = await store.getAllItems();
-      const next = applyPushResults(current, body?.results || [], sent);
-      await persistItems(next);
+      if (items.length) {
+        const current = await store.getAllItems();
+        const next = applyPushResults(current, body?.results || [], sent);
+        await persistItems(next);
+      }
+      if (partHistory.length && store.getAllHistory) {
+        const currentHistory = await store.getAllHistory();
+        await persistHistory(applyHistoryPushResults(currentHistory, body?.historyResults || []));
+      }
     }
   }
 
   async function pullAll(base, token) {
     for (;;) {
       const since = Number(await store.getMeta('syncRev', 0)) || 0;
-      const res = await syncFetch(`${base}/api/v1/sync?since=${encodeURIComponent(String(since))}`, 'GET', null, token);
+      const historySince = Number(await store.getMeta('historyRev', 0)) || 0;
+      const res = await syncFetch(
+        `${base}/api/v1/sync?since=${encodeURIComponent(String(since))}&historySince=${encodeURIComponent(String(historySince))}`,
+        'GET',
+        null,
+        token,
+      );
       if (!res.ok) await syncError(res);
       const page = (await res.json()) || {};
       const remote = (page.items || []).map((raw) => adoptRemote(raw)).filter(Boolean);
       const current = await store.getAllItems();
       const next = mergePull(current, remote);
       await persistItems(next);
+      if (store.getAllHistory) {
+        const localHistory = await store.getAllHistory();
+        await persistHistory(mergeHistory(localHistory, page.history || []));
+      }
       await store.setMeta('syncRev', advanceCursor(since, page.cursor));
-      if (!page.hasMore) break;
+      await store.setMeta('historyRev', advanceCursor(historySince, page.historyCursor));
+      if (!page.hasMore && !page.historyHasMore) break;
+    }
+    try {
+      const users = await fetchDirectory(base);
+      await store.setMeta('userDirectory', users);
+    } catch {
+      /* directory is optional for labels */
     }
   }
 
@@ -267,18 +319,32 @@ export function createSyncController({
         phase = 'offline';
         return;
       }
-      const token = readSyncSettings().token;
+      const token = readSession().token;
+      if (!token) {
+        sessionReady = false;
+        phase = 'local';
+        detail = 'Sign in to sync.';
+        if (!quiet) toast?.(detail);
+        return;
+      }
       await pushAll(base, token);
       await pullAll(base, token);
+      try {
+        await fetchMe(base, token);
+        onSessionChanged?.();
+      } catch {
+        /* keep the cached user */
+      }
       sessionReady = true;
       if (phase === 'syncing') phase = 'idle';
       detail = '';
     } catch (error) {
-      const missingToken = error?.status === 401 && !readSyncSettings().token;
-      if (missingToken) {
+      if (error?.status === 401) {
+        clearSession();
         sessionReady = false;
         phase = 'local';
-        detail = 'Paste the bearer token in Sync settings.';
+        detail = 'Sign in to sync.';
+        onSessionChanged?.();
         if (!quiet) toast?.(detail);
       } else {
         phase = 'error';
@@ -298,7 +364,11 @@ export function createSyncController({
   function bindSettingsDialog(dialog) {
     if (!dialog) return;
     const server = dialog.querySelector('#sync-server');
-    const token = dialog.querySelector('#sync-token');
+    const username = dialog.querySelector('#sync-username');
+    const password = dialog.querySelector('#sync-password');
+    const signedIn = dialog.querySelector('#sync-signed-in');
+    const loginFields = dialog.querySelector('#sync-login-fields');
+    const sessionActions = dialog.querySelector('#sync-session-actions');
     const msg = dialog.querySelector('#sync-msg');
 
     const showMsg = (text, kind) => {
@@ -310,8 +380,19 @@ export function createSyncController({
 
     const fill = () => {
       const settings = readSyncSettings();
+      const session = readSession();
       if (server) server.value = settings.url || '';
-      if (token) token.value = settings.token || '';
+      if (username) username.value = session.user?.username || '';
+      if (password) password.value = '';
+      const signed = Boolean(session.token && session.user);
+      if (signedIn) {
+        signedIn.hidden = !signed;
+        signedIn.textContent = signed ? `Signed in as ${session.user.displayName || session.user.username}` : '';
+      }
+      if (loginFields) loginFields.hidden = signed;
+      if (sessionActions) sessionActions.hidden = !signed;
+      const loginBtn = dialog.querySelector('#btn-login');
+      if (loginBtn) loginBtn.hidden = signed;
       if (detail && phase === 'error') showMsg(detail, 'err');
       else showMsg('', '');
     };
@@ -326,7 +407,6 @@ export function createSyncController({
     dialog.querySelector('#btn-close-sync')?.addEventListener('click', () => dialog.close());
     dialog.querySelector('#btn-save-sync')?.addEventListener('click', () => {
       const url = (server?.value || '').trim();
-      const bearer = token?.value || '';
       if (url) {
         const base = apiBase(url);
         if (!base) {
@@ -334,27 +414,88 @@ export function createSyncController({
           return;
         }
         if (server) server.value = base;
-        writeSyncSettings({ url: base, token: bearer, off: false });
+        writeSyncSettings({ url: base, off: false });
         showMsg('Saved. Sync will use that server.', 'ok');
       } else {
-        writeSyncSettings({ url: '', token: bearer, off: false });
+        writeSyncSettings({ url: '', off: false });
         showMsg('Saved. If this site hosts Cubby, sync will use it.', 'ok');
       }
       probeCache = null;
       sessionReady = false;
       scheduleSync(0);
     });
+    dialog.querySelector('#btn-login')?.addEventListener('click', async () => {
+      dialog.querySelector('#btn-save-sync')?.click();
+      const base = await resolveBase();
+      if (!base) {
+        showMsg('No sync server yet. Paste the cluster address, or open this page from that server.', 'err');
+        return;
+      }
+      try {
+        await login(base, { username: username?.value || '', password: password?.value || '' });
+        if (password) password.value = '';
+        sessionReady = false;
+        onSessionChanged?.();
+        fill();
+        showMsg('Signed in.', 'ok');
+        await syncNow();
+      } catch (error) {
+        showMsg(error.message || 'Could not sign in.', 'err');
+      }
+    });
+    dialog.querySelector('#btn-logout')?.addEventListener('click', async () => {
+      const base = await resolveBase();
+      await logout(base);
+      sessionReady = false;
+      phase = 'local';
+      onSessionChanged?.();
+      fill();
+      await renderStatus();
+      showMsg('Signed out. Items stay on this device.', 'ok');
+    });
+    dialog.querySelector('#btn-change-password')?.addEventListener('click', () => {
+      document.getElementById('password-dialog')?.showModal();
+    });
     dialog.querySelector('#btn-sync-now-modal')?.addEventListener('click', async () => {
       dialog.querySelector('#btn-save-sync')?.click();
       await onSyncNowClick(showMsg);
     });
     dialog.querySelector('#btn-sync-off')?.addEventListener('click', () => {
-      writeSyncSettings({ url: server?.value || '', token: token?.value || '', off: true });
+      writeSyncSettings({ url: server?.value || '', off: true });
       probeCache = null;
       sessionReady = false;
       phase = 'local';
       renderStatus();
       showMsg('Sync is off. Items stay on this device. Export still works.', 'ok');
+    });
+  }
+
+  function bindPasswordDialog(dialog) {
+    if (!dialog) return;
+    const msg = dialog.querySelector('#password-msg');
+    dialog.querySelector('#btn-close-password')?.addEventListener('click', () => dialog.close());
+    dialog.querySelector('#btn-save-password')?.addEventListener('click', async () => {
+      const currentPassword = dialog.querySelector('#password-current')?.value || '';
+      const newPassword = dialog.querySelector('#password-new')?.value || '';
+      const base = await resolveBase();
+      try {
+        await changePassword(base, { currentPassword, newPassword });
+        dialog.querySelector('#password-current').value = '';
+        dialog.querySelector('#password-new').value = '';
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = 'Password changed.';
+          msg.dataset.kind = 'ok';
+        }
+        toast?.('Password changed.');
+        dialog.close();
+      } catch (error) {
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = error.message || 'Could not change password.';
+          msg.dataset.kind = 'err';
+        }
+      }
     });
   }
 
@@ -373,17 +514,14 @@ export function createSyncController({
       else toast?.(text);
       return;
     }
-    if (!readSyncSettings().token) {
-      const probe = await syncFetch(`${base}/api/v1/sync?since=0`, 'GET', null, '');
-      if (probe.status === 401) {
-        document.getElementById('sync-dialog')?.showModal();
-        const text = 'Paste the bearer token in Sync settings.';
-        if (showMsg) showMsg(text, 'err');
-        else toast?.(text);
-        phase = 'local';
-        await renderStatus();
-        return;
-      }
+    if (!readSession().token) {
+      document.getElementById('sync-dialog')?.showModal();
+      const text = 'Sign in to sync.';
+      if (showMsg) showMsg(text, 'err');
+      else toast?.(text);
+      phase = 'local';
+      await renderStatus();
+      return;
     }
     if (globalThis.navigator?.onLine === false) {
       phase = 'offline';
@@ -409,6 +547,7 @@ export function createSyncController({
     syncNow,
     renderStatus,
     bindSettingsDialog,
+    bindPasswordDialog,
     onSyncNowClick,
     resolveBase,
   };

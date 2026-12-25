@@ -78,7 +78,7 @@ func TestPostgresMigrationIsRepeatable(t *testing.T) {
 		t.Fatalf("migration version rows: %d", versions)
 	}
 	when := at(0)
-	if _, err := NewPostgresStore(pool).Push(ctx, []Item{sampleItem("keep", when, "still here")}); err != nil {
+	if _, err := NewPostgresStore(pool).Push(ctx, []Item{sampleItem("keep", when, "still here")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := Apply(ctx, pool); err != nil {
@@ -104,10 +104,13 @@ func openPG(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE items`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE items, item_history, sessions, users`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER SEQUENCE items_sync_rev_seq RESTART WITH 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ALTER SEQUENCE item_history_sync_rev_seq RESTART WITH 1`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
