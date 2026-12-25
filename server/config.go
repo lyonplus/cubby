@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Config is process configuration. An empty APIToken disables bearer auth so
-// a laptop can run the server with only DATABASE_URL. Set API_TOKEN on the cluster.
+// Config is process configuration. Sync uses per-device session tokens from
+// username/password login. API_TOKEN is ignored if it is still set.
 type Config struct {
 	Addr         string
 	DatabaseURL  string
@@ -104,10 +104,6 @@ func connect(ctx context.Context, databaseURL string, attempts int, wait time.Du
 }
 
 func logConfig(cfg Config) {
-	auth := "disabled"
-	if cfg.APIToken != "" {
-		auth = "enabled"
-	}
 	static := "off"
 	if cfg.StaticDir != "" {
 		static = cfg.StaticDir
@@ -118,5 +114,8 @@ func logConfig(cfg Config) {
 	} else if len(cfg.CORSOrigins) > 0 {
 		cors = strings.Join(cfg.CORSOrigins, ", ")
 	}
-	log.Printf("config addr=%s auth=%s static=%s cors=%s database=%s", cfg.Addr, auth, static, cors, redactDatabaseURL(cfg.DatabaseURL))
+	if cfg.APIToken != "" {
+		log.Printf("API_TOKEN is set but ignored; sync now requires a user session")
+	}
+	log.Printf("config addr=%s auth=session static=%s cors=%s database=%s", cfg.Addr, static, cors, redactDatabaseURL(cfg.DatabaseURL))
 }

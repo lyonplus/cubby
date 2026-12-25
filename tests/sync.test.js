@@ -188,7 +188,7 @@ describe('sync helpers', () => {
 describe('service worker sync bypass', () => {
   it('never caches /api or /healthz', () => {
     const sw = readFileSync(path.join(root, 'sw.js'), 'utf8');
-    assert.match(sw, /cubby-shell-v5/);
+    assert.match(sw, /cubby-shell-v6/);
     assert.match(sw, /function isUncachedAPI/);
     const fetchAt = sw.indexOf("addEventListener('fetch'");
     assert.ok(fetchAt > 0);

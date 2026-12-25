@@ -26,7 +26,7 @@ func (p *PostgresStore) Ping(ctx context.Context) error {
 	return p.pool.QueryRow(ctx, "SELECT 1").Scan(&one)
 }
 
-func (p *PostgresStore) Push(ctx context.Context, incoming []Item) ([]PushResult, error) {
+func (p *PostgresStore) Push(ctx context.Context, incoming []Item, actor *User) ([]PushResult, error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (p *PostgresStore) Push(ctx context.Context, incoming []Item) ([]PushResult
 
 	locked := make(map[string]*Item, len(ids))
 	for _, id := range ids {
-		row, err := scanItem(tx.QueryRow(ctx, selectItemSQL+` WHERE id = $1 FOR UPDATE`, id))
+		row, err := scanItem(tx.QueryRow(ctx, selectItemSQL+` WHERE i.id = $1 FOR UPDATE OF i`, id))
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -70,6 +70,7 @@ func (p *PostgresStore) Push(ctx context.Context, incoming []Item) ([]PushResult
 			results = append(results, res)
 			continue
 		}
+		in = stampItem(existing, in, actor)
 		var rev int64
 		if err := tx.QueryRow(ctx, `SELECT nextval('items_sync_rev_seq')`).Scan(&rev); err != nil {
 			return nil, err
@@ -94,7 +95,7 @@ func (p *PostgresStore) Push(ctx context.Context, incoming []Item) ([]PushResult
 
 func (p *PostgresStore) Pull(ctx context.Context, since int64, limit int) (PullPage, error) {
 	limit = clampLimit(limit)
-	rows, err := p.pool.Query(ctx, selectItemSQL+` WHERE sync_rev > $1 ORDER BY sync_rev ASC LIMIT $2`, since, limit+1)
+	rows, err := p.pool.Query(ctx, selectItemSQL+` WHERE i.sync_rev > $1 ORDER BY i.sync_rev ASC LIMIT $2`, since, limit+1)
 	if err != nil {
 		return PullPage{}, err
 	}
@@ -120,10 +121,13 @@ func (p *PostgresStore) Pull(ctx context.Context, since int64, limit int) (PullP
 	return page, nil
 }
 
-const itemCols = `id, type, name, location, quantity, notes, fields::text,
-	created_at, updated_at, deleted_at, sync_rev`
+const itemCols = `i.id, i.type, i.name, i.location, i.quantity, i.notes, i.fields::text,
+	i.created_at, i.updated_at, i.deleted_at, i.sync_rev, i.created_by, i.updated_by,
+	COALESCE(cu.display_name, ''), COALESCE(uu.display_name, '')`
 
-const selectItemSQL = `SELECT ` + itemCols + ` FROM items`
+const selectItemSQL = `SELECT ` + itemCols + ` FROM items i
+	LEFT JOIN users cu ON cu.id = i.created_by
+	LEFT JOIN users uu ON uu.id = i.updated_by`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -133,9 +137,11 @@ func scanItem(row rowScanner) (Item, error) {
 	var it Item
 	var fields *string
 	var deleted *time.Time
+	var createdBy, updatedBy *string
 	err := row.Scan(
 		&it.ID, &it.Type, &it.Name, &it.Location, &it.Quantity, &it.Notes, &fields,
-		&it.CreatedAt, &it.UpdatedAt, &deleted, &it.SyncRev,
+		&it.CreatedAt, &it.UpdatedAt, &deleted, &it.SyncRev, &createdBy, &updatedBy,
+		&it.CreatedByName, &it.UpdatedByName,
 	)
 	if err != nil {
 		return Item{}, err
@@ -146,6 +152,8 @@ func scanItem(row rowScanner) (Item, error) {
 		t := normTime(*deleted)
 		it.DeletedAt = &t
 	}
+	it.CreatedBy = cloneStringPtr(createdBy)
+	it.UpdatedBy = cloneStringPtr(updatedBy)
 	if fields != nil && *fields != "" && *fields != "null" {
 		it.Fields = canonicalFields(json.RawMessage(*fields))
 	} else {
@@ -158,12 +166,12 @@ func insertItem(ctx context.Context, tx pgx.Tx, it Item) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO items (
 			id, type, name, location, quantity, notes, fields,
-			created_at, updated_at, deleted_at, sync_rev
+			created_at, updated_at, deleted_at, sync_rev, created_by, updated_by
 		) VALUES (
-			$1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11
+			$1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13
 		)`,
 		it.ID, it.Type, it.Name, it.Location, it.Quantity, it.Notes, string(canonicalFields(it.Fields)),
-		it.CreatedAt, it.UpdatedAt, it.DeletedAt, it.SyncRev,
+		it.CreatedAt, it.UpdatedAt, it.DeletedAt, it.SyncRev, it.CreatedBy, it.UpdatedBy,
 	)
 	return err
 }
@@ -172,10 +180,12 @@ func updateItem(ctx context.Context, tx pgx.Tx, it Item) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE items SET
 			type = $2, name = $3, location = $4, quantity = $5, notes = $6,
-			fields = $7::jsonb, created_at = $8, updated_at = $9, deleted_at = $10, sync_rev = $11
+			fields = $7::jsonb, created_at = $8, updated_at = $9, deleted_at = $10, sync_rev = $11,
+			created_by = $12, updated_by = $13
 		WHERE id = $1`,
 		it.ID, it.Type, it.Name, it.Location, it.Quantity, it.Notes,
 		string(canonicalFields(it.Fields)), it.CreatedAt, it.UpdatedAt, it.DeletedAt, it.SyncRev,
+		it.CreatedBy, it.UpdatedBy,
 	)
 	return err
 }

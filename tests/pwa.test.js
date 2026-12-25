@@ -43,7 +43,14 @@ describe('manifest, HTML, and service worker consistency', () => {
     assert.match(html, /Sync settings/);
     assert.match(html, /Sync now/);
     assert.match(html, /id="sync-server"/);
-    assert.match(html, /id="sync-token"/);
+    assert.match(html, /id="sync-username"/);
+    assert.match(html, /id="sync-password"/);
+    assert.match(html, /Sign in/);
+    assert.match(html, /Sign out/);
+    assert.match(html, /Change password/);
+    assert.match(html, /id="user-pill"/);
+    assert.match(html, /data-tab="users"/);
+    assert.match(html, /History/);
     assert.match(html, /Update available/);
     assert.match(html, /data-tab="new"/);
     assert.match(html, /data-tab="items"/);
@@ -80,6 +87,8 @@ describe('manifest, HTML, and service worker consistency', () => {
       './js/pwa.js',
       './js/sync-logic.js',
       './js/sync.js',
+      './js/history.js',
+      './js/auth.js',
       './icons/icon-192.png',
       './icons/icon-512.png',
       './icons/apple-touch-icon.png',
@@ -92,7 +101,7 @@ describe('manifest, HTML, and service worker consistency', () => {
   });
 
   it('keeps JS module imports relative', () => {
-    for (const file of ['js/app.js', 'js/schema.js', 'js/items.js', 'js/query.js', 'js/db.js', 'js/io.js', 'js/stats.js', 'js/pwa.js', 'js/sync-logic.js', 'js/sync.js']) {
+    for (const file of ['js/app.js', 'js/schema.js', 'js/items.js', 'js/query.js', 'js/db.js', 'js/io.js', 'js/stats.js', 'js/pwa.js', 'js/sync-logic.js', 'js/sync.js', 'js/history.js', 'js/auth.js']) {
       const source = read(file);
       const imports = [...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]);
       for (const spec of imports) {

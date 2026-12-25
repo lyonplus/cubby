@@ -1,15 +1,17 @@
 import { ITEM_TYPES, typeFields } from './schema.js';
 import { coerceStoredItem, liveItems } from './items.js';
+import { coerceHistoryEntry, displayUserName } from './history.js';
 
 export const EXPORT_APP = 'cubby';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
 
-export function buildExportPayload(items, { exportedAt = new Date().toISOString() } = {}) {
+export function buildExportPayload(items, { exportedAt = new Date().toISOString(), history = [] } = {}) {
   return {
     app: EXPORT_APP,
     version: EXPORT_VERSION,
     exportedAt,
     items: (items || []).map((item) => ({ ...item, fields: { ...(item.fields || {}) } })),
+    history: (history || []).map((entry) => ({ ...entry, changes: { ...(entry.changes || {}) } })),
   };
 }
 
@@ -37,11 +39,13 @@ export function csvColumns() {
     'notes',
     'createdAt',
     'updatedAt',
+    'createdBy',
+    'updatedBy',
     ...extra,
   ];
 }
 
-export function serializeCsvExport(items) {
+export function serializeCsvExport(items, directory = []) {
   const columns = csvColumns();
   const rows = [columns.join(',')];
   for (const item of liveItems(items)) {
@@ -54,6 +58,8 @@ export function serializeCsvExport(items) {
       notes: item.notes,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
+      createdBy: item.createdByName || displayUserName(item.createdBy, directory),
+      updatedBy: item.updatedByName || displayUserName(item.updatedBy, directory),
       ...(item.fields || {}),
     };
     rows.push(columns.map((col) => csvEscape(record[col])).join(','));
@@ -89,7 +95,14 @@ export function parseImportJson(text) {
     return { ok: false, error: 'No valid Cubby items were found in this file.', items: [], rejected };
   }
 
-  return { ok: true, items, rejected, exportedAt: data?.exportedAt || null };
+  const history = [];
+  const rawHistory = Array.isArray(data?.history) ? data.history : [];
+  rawHistory.forEach((raw) => {
+    const entry = coerceHistoryEntry(raw);
+    if (entry) history.push({ ...entry, pendingSync: true });
+  });
+
+  return { ok: true, items, rejected, history, exportedAt: data?.exportedAt || null };
 }
 
 function timestamp(value) {
@@ -139,7 +152,7 @@ export function mergeItems(localItems, incomingItems, { markPendingSync = true }
   return { items: [...byId.values()], stats };
 }
 
-export async function applyImport(store, incomingItems) {
+export async function applyImport(store, incomingItems, incomingHistory = []) {
   const local = await store.getAllItems();
   const { items, stats } = mergeItems(local, incomingItems);
   const changedIds = new Set();
@@ -152,5 +165,16 @@ export async function applyImport(store, incomingItems) {
   }
   const toWrite = items.filter((item) => changedIds.has(item.id) || !localById.has(item.id));
   if (toWrite.length) await store.putItems(toWrite);
+  if (incomingHistory.length && store.getAllHistory && store.putHistoryEntries) {
+    const localHistory = await store.getAllHistory();
+    const byId = new Map(localHistory.map((entry) => [entry.id, entry]));
+    const toStore = [];
+    for (const raw of incomingHistory) {
+      const entry = coerceHistoryEntry(raw);
+      if (!entry || byId.has(entry.id)) continue;
+      toStore.push({ ...entry, pendingSync: true });
+    }
+    if (toStore.length) await store.putHistoryEntries(toStore);
+  }
   return { items, stats };
 }

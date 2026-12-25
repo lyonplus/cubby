@@ -120,7 +120,7 @@ describe('CSV export', () => {
     };
     const csv = serializeCsvExport([live, deleted]);
     const [header, row] = csv.trim().split('\n');
-    assert.match(header, /^id,type,name,location,quantity,notes,createdAt,updatedAt,/);
+    assert.match(header, /^id,type,name,location,quantity,notes,createdAt,updatedAt,createdBy,updatedBy,/);
     assert.match(header, /expiryDate/);
     assert.match(header, /serialNo/);
     assert.equal(csv.includes('Coat'), false);

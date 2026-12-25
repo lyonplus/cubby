@@ -32,6 +32,7 @@
       <div class="header-actions">
         <span id="status-pill" class="status-pill" data-state="online">Online</span>
         <span id="sync-pill" class="status-pill sync-pill" data-state="local">Local only</span>
+        <span id="user-pill" class="status-pill user-pill" hidden></span>
         <button type="button" id="btn-sync-now" class="btn btn-ghost">Sync now</button>
         <button type="button" id="btn-sync-settings" class="btn btn-ghost">Sync settings</button>
         <button type="button" id="btn-add" class="btn btn-primary">+ Add item</button>
@@ -113,6 +114,18 @@
         <section id="item-list" class="item-list" aria-live="polite"></section>
       </section>
 
+      <section id="view-users" class="view" hidden>
+        <article class="stats-card">
+          <div class="stats-head">
+            <h2>Users</h2>
+            <button type="button" id="btn-add-user" class="btn btn-primary">Add user</button>
+          </div>
+          <p class="stat-note">Admins can add people, reset a password, change a role, disable an account, or revoke sessions.</p>
+          <p id="users-msg" class="form-note" hidden></p>
+          <div id="user-list" class="user-list"></div>
+        </article>
+      </section>
+
       <section id="view-stats" class="view" hidden>
         <article class="stats-card">
           <div class="stats-head">
@@ -132,7 +145,7 @@
 
         <article class="stats-card">
           <h2>Sync</h2>
-          <p class="io-copy">Items stay on this device either way. Leave the server address blank when this page is already opened from the Cubby server. From GitHub Pages, paste the cluster address and the bearer token.</p>
+          <p class="io-copy">Items stay on this device either way. Leave the server address blank when this page is already opened from the Cubby server. From GitHub Pages, paste the cluster address, then sign in.</p>
           <div class="io-actions">
             <button type="button" id="btn-sync-now-stats" class="btn btn-primary">Sync now</button>
             <button type="button" id="btn-sync-settings-stats" class="btn btn-ghost">Sync settings</button>
@@ -158,6 +171,7 @@
       <button type="button" data-tab="new"><span class="ic" aria-hidden="true">+</span><span>New</span></button>
       <button type="button" data-tab="items" class="active" aria-current="page"><span class="ic" aria-hidden="true">☰</span><span>Items</span></button>
       <button type="button" data-tab="stats"><span class="ic" aria-hidden="true">▦</span><span>Stats</span></button>
+      <button type="button" data-tab="users" id="tab-users" hidden><span class="ic" aria-hidden="true">☺</span><span>Users</span></button>
     </nav>
 
     <dialog id="delete-dialog" class="confirm">
@@ -174,20 +188,96 @@
         <h2>Sync settings</h2>
         <button type="button" id="btn-close-sync" class="btn btn-ghost">Close</button>
       </div>
-      <p class="io-copy">Items stay on this device either way, and Backup still works. Add your in-house server to share the inventory. Leave the address blank when this page is already opened from that server. From the GitHub Pages copy, paste the cluster address.</p>
+      <p class="io-copy">Items stay on this device either way, and Backup still works. Add your in-house server to share the inventory. Leave the address blank when this page is already opened from that server. From the GitHub Pages copy, paste the cluster address, then sign in with your username and password.</p>
       <label class="field">
         <span class="field-label">Server address <span class="hint">(optional)</span></span>
         <input id="sync-server" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Leave blank to use this site" />
       </label>
-      <label class="field">
-        <span class="field-label">Bearer token <span class="hint">(optional)</span></span>
-        <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
-      </label>
+      <p id="sync-signed-in" class="form-note" hidden></p>
+      <div id="sync-login-fields">
+        <label class="field">
+          <span class="field-label">Username</span>
+          <input id="sync-username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span class="field-label">Password</span>
+          <input id="sync-password" type="password" autocomplete="current-password" />
+        </label>
+      </div>
       <p id="sync-msg" class="form-note" hidden></p>
       <div class="sheet-actions">
         <button type="button" id="btn-save-sync" class="btn btn-primary">Save</button>
+        <button type="button" id="btn-login" class="btn btn-primary">Sign in</button>
         <button type="button" id="btn-sync-now-modal" class="btn btn-ghost">Sync now</button>
         <button type="button" id="btn-sync-off" class="btn btn-ghost">Keep on this device</button>
+      </div>
+      <div id="sync-session-actions" class="sheet-actions" hidden>
+        <button type="button" id="btn-change-password" class="btn btn-ghost">Change password</button>
+        <button type="button" id="btn-logout" class="btn btn-ghost">Sign out</button>
+      </div>
+    </dialog>
+
+    <dialog id="password-dialog" class="sheet">
+      <div class="sheet-head">
+        <h2>Change password</h2>
+        <button type="button" id="btn-close-password" class="btn btn-ghost">Close</button>
+      </div>
+      <label class="field">
+        <span class="field-label">Current password</span>
+        <input id="password-current" type="password" autocomplete="current-password" />
+      </label>
+      <label class="field">
+        <span class="field-label">New password</span>
+        <input id="password-new" type="password" autocomplete="new-password" />
+      </label>
+      <p id="password-msg" class="form-note" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" id="btn-save-password" class="btn btn-primary">Save password</button>
+      </div>
+    </dialog>
+
+    <dialog id="item-dialog" class="sheet">
+      <div class="sheet-head">
+        <h2 id="item-detail-title">Item</h2>
+        <button type="button" id="btn-close-item" class="btn btn-ghost">Close</button>
+      </div>
+      <p id="item-detail-meta" class="item-meta"></p>
+      <p id="item-detail-people" class="item-people"></p>
+      <p id="item-detail-notes" class="item-notes" hidden></p>
+      <h3 class="history-title">History</h3>
+      <div id="item-history" class="history-list"></div>
+      <div class="sheet-actions">
+        <button type="button" id="btn-detail-edit" class="btn btn-primary">Edit</button>
+      </div>
+    </dialog>
+
+    <dialog id="user-dialog" class="sheet">
+      <div class="sheet-head">
+        <h2 id="user-dialog-title">Add user</h2>
+        <button type="button" id="btn-close-user" class="btn btn-ghost">Close</button>
+      </div>
+      <label class="field">
+        <span class="field-label">Username</span>
+        <input id="user-username" type="text" autocomplete="off" autocapitalize="off" />
+      </label>
+      <label class="field">
+        <span class="field-label">Display name</span>
+        <input id="user-display" type="text" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="field-label">Password</span>
+        <input id="user-password" type="password" autocomplete="new-password" />
+      </label>
+      <label class="field">
+        <span class="field-label">Role</span>
+        <select id="user-role">
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <p id="user-dialog-msg" class="form-note" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" id="btn-save-user" class="btn btn-primary">Save user</button>
       </div>
     </dialog>
 

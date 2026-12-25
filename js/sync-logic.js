@@ -64,6 +64,10 @@ export function pendingPayload(items) {
       const copy = cloneItem(item);
       delete copy.pendingSync;
       delete copy.syncRev;
+      delete copy.createdBy;
+      delete copy.updatedBy;
+      delete copy.createdByName;
+      delete copy.updatedByName;
       return copy;
     });
 }

@@ -1,5 +1,5 @@
 /* Cubby service worker — versioned cache-first app shell */
-const CACHE_VERSION = 'cubby-shell-v5';
+const CACHE_VERSION = 'cubby-shell-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const APP_SHELL = [
   './js/pwa.js',
   './js/sync-logic.js',
   './js/sync.js',
+  './js/history.js',
+  './js/auth.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

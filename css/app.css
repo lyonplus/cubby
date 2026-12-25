@@ -148,8 +148,38 @@ button, .file-btn, select, input, textarea {
   color: var(--danger);
 }
 
-#sync-dialog .field { margin-bottom: 10px; }
-#sync-dialog input {
+.user-pill {
+  background: #e7efe9;
+  color: var(--brand);
+}
+
+.item-people, .history-title {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.history-title { margin-top: 16px; color: var(--ink); }
+
+.history-list, .user-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.history-entry, .user-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+
+.history-entry p, .user-card p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.user-card h3 { margin: 0; font-size: 1rem; }
+.user-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+#sync-dialog .field, #password-dialog .field, #user-dialog .field { margin-bottom: 10px; }
+#sync-dialog input, #password-dialog input, #user-dialog input, #user-dialog select {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--bg-elev);

@@ -35,7 +35,7 @@ func sampleItem(id string, when time.Time, notes string) Item {
 
 func mustPush(t *testing.T, store Store, items ...Item) []PushResult {
 	t.Helper()
-	res, err := store.Push(context.Background(), items)
+	res, err := store.Push(context.Background(), items, nil)
 	if err != nil {
 		t.Fatalf("push: %v", err)
 	}
@@ -275,12 +275,64 @@ func doJSON(t *testing.T, h http.Handler, method, path, token string, body any) 
 	return rec
 }
 
+func seedLogin(t *testing.T, store Store, username, password, role string) (User, string) {
+	t.Helper()
+	passwordCost = 4
+	hash, err := hashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	user, err := store.CreateUser(context.Background(), User{
+		ID:           id,
+		Username:     username,
+		DisplayName:  username,
+		PasswordHash: hash,
+		Role:         role,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user, password
+}
+
+func loginToken(t *testing.T, h http.Handler, username, password string) string {
+	t.Helper()
+	res := doJSON(t, h, http.MethodPost, "/api/v1/login", "", map[string]any{"username": username, "password": password})
+	if res.Code != http.StatusOK {
+		t.Fatalf("login %d %s", res.Code, res.Body.String())
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Token == "" {
+		t.Fatal("empty session token")
+	}
+	return body.Token
+}
+
+func authedHandler(t *testing.T, store Store, cfg Config) (http.Handler, string) {
+	t.Helper()
+	h := testHandler(store, cfg, nil)
+	seedLogin(t, store, "tester", "password1", roleAdmin)
+	return h, loginToken(t, h, "tester", "password1")
+}
+
 func TestHTTPSync(t *testing.T) {
 	store := NewMemoryStore()
-	h := testHandler(store, Config{}, nil)
+	h, token := authedHandler(t, store, Config{})
 	item := sampleItem("a", at(0), "hello")
 
-	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{item}})
+	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{item}})
 	if res.Code != http.StatusOK {
 		t.Fatalf("push status %d %s", res.Code, res.Body.String())
 	}
@@ -294,7 +346,7 @@ func TestHTTPSync(t *testing.T) {
 		t.Fatalf("push body %s", res.Body.String())
 	}
 
-	res = doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{item}})
+	res = doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{item}})
 	if err := json.Unmarshal(res.Body.Bytes(), &pushed); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +354,7 @@ func TestHTTPSync(t *testing.T) {
 		t.Fatalf("replay %s", res.Body.String())
 	}
 
-	res = doJSON(t, h, http.MethodGet, "/api/v1/sync?since=0", "", nil)
+	res = doJSON(t, h, http.MethodGet, "/api/v1/sync?since=0", token, nil)
 	if res.Code != http.StatusOK {
 		t.Fatal(res.Code)
 	}
@@ -320,7 +372,7 @@ func TestHTTPSync(t *testing.T) {
 	older := item
 	older.Notes = "nope"
 	older.UpdatedAt = at(0).Add(-time.Minute)
-	res = doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{older}})
+	res = doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{older}})
 	if err := json.Unmarshal(res.Body.Bytes(), &pushed); err != nil {
 		t.Fatal(err)
 	}
@@ -328,21 +380,22 @@ func TestHTTPSync(t *testing.T) {
 		t.Fatalf("conflict %s", res.Body.String())
 	}
 
-	bad := doJSON(t, h, http.MethodGet, "/api/v1/sync?since=-1", "", nil)
+	bad := doJSON(t, h, http.MethodGet, "/api/v1/sync?since=-1", token, nil)
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("since status %d", bad.Code)
 	}
-	bad = doJSON(t, h, http.MethodGet, "/api/v1/sync?limit=0", "", nil)
+	bad = doJSON(t, h, http.MethodGet, "/api/v1/sync?limit=0", token, nil)
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("limit status %d", bad.Code)
 	}
-	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{})
+	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{})
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("missing items %d %s", bad.Code, bad.Body.String())
 	}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/sync", strings.NewReader("{"))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -351,7 +404,7 @@ func TestHTTPSync(t *testing.T) {
 
 	missingID := item
 	missingID.ID = ""
-	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{missingID}})
+	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{missingID}})
 	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "id is required") {
 		t.Fatalf("id %d %s", bad.Code, bad.Body.String())
 	}
@@ -359,13 +412,14 @@ func TestHTTPSync(t *testing.T) {
 	badType := item
 	badType.ID = "z"
 	badType.Type = "toys"
-	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{badType}})
+	bad = doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{badType}})
 	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "type must be") {
 		t.Fatalf("type %d %s", bad.Code, bad.Body.String())
 	}
 
 	huge := bytes.Repeat([]byte("x"), 8<<20+50)
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/sync", bytes.NewReader(huge))
+	req.Header.Set("Authorization", "Bearer "+token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge && rec.Code != http.StatusBadRequest {
@@ -387,7 +441,7 @@ func TestHealthAndAuthAndCORS(t *testing.T) {
 		t.Fatalf("unready %d %s", bad.Code, bad.Body.String())
 	}
 
-	locked := testHandler(store, Config{APIToken: "s3cret"}, nil)
+	locked, token := authedHandler(t, store, Config{APIToken: "s3cret"})
 	noAuth := doJSON(t, locked, http.MethodGet, "/api/v1/sync?since=0", "", nil)
 	if noAuth.Code != http.StatusUnauthorized {
 		t.Fatalf("missing token %d", noAuth.Code)
@@ -396,13 +450,17 @@ func TestHealthAndAuthAndCORS(t *testing.T) {
 	if wrong.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong token %d", wrong.Code)
 	}
+	legacy := doJSON(t, locked, http.MethodGet, "/api/v1/sync?since=0", "s3cret", nil)
+	if legacy.Code != http.StatusUnauthorized {
+		t.Fatalf("shared API_TOKEN should no longer authorize sync, got %d", legacy.Code)
+	}
 	health := doJSON(t, locked, http.MethodGet, "/healthz", "", nil)
 	if health.Code != http.StatusOK {
 		t.Fatalf("health should not require a token, got %d", health.Code)
 	}
-	yes := doJSON(t, locked, http.MethodGet, "/api/v1/sync?since=0", "s3cret", nil)
+	yes := doJSON(t, locked, http.MethodGet, "/api/v1/sync?since=0", token, nil)
 	if yes.Code != http.StatusOK {
-		t.Fatalf("good token %d %s", yes.Code, yes.Body.String())
+		t.Fatalf("good session %d %s", yes.Code, yes.Body.String())
 	}
 
 	cfg := Config{CORSOrigins: []string{"https://lyonplus.github.io"}}
@@ -424,6 +482,18 @@ func TestHealthAndAuthAndCORS(t *testing.T) {
 	}
 	if rec.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Fatal("credentials should not be enabled")
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sync?since=0", nil)
+	req.Header.Set("Origin", "https://lyonplus.github.io")
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cors GET with Authorization %d %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "https://lyonplus.github.io" {
+		t.Fatalf("cors origin on GET %q", rec.Header().Get("Access-Control-Allow-Origin"))
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/sync?since=0", nil)
@@ -482,7 +552,7 @@ func TestStaticFilesDoNotShadowAPI(t *testing.T) {
 	}
 	res = httptest.NewRecorder()
 	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/v1/sync?since=0", nil))
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"items"`) {
+	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("api shadowed %d %s", res.Code, res.Body.String())
 	}
 }
@@ -490,13 +560,16 @@ func TestStaticFilesDoNotShadowAPI(t *testing.T) {
 func TestRequestLogOmitsToken(t *testing.T) {
 	var buf bytes.Buffer
 	logger := log.New(&buf, "", 0)
-	h := testHandler(NewMemoryStore(), Config{APIToken: "super-secret-token"}, logger)
-	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", "super-secret-token", map[string]any{"items": []Item{}})
+	store := NewMemoryStore()
+	h := testHandler(store, Config{}, logger)
+	seedLogin(t, store, "tester", "password1", roleAdmin)
+	token := loginToken(t, h, "tester", "password1")
+	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{}})
 	if res.Code != http.StatusOK {
 		t.Fatalf("status %d %s", res.Code, res.Body.String())
 	}
 	logged := buf.String()
-	if strings.Contains(logged, "super-secret-token") {
+	if strings.Contains(logged, token) {
 		t.Fatalf("token leaked into log: %s", logged)
 	}
 	if !strings.Contains(logged, "POST /api/v1/sync 200") {
@@ -596,8 +669,10 @@ func TestConnectFailureDoesNotHang(t *testing.T) {
 }
 
 func TestPushErrorIsGeneric(t *testing.T) {
-	h := testHandler(failPush{Store: NewMemoryStore()}, Config{}, nil)
-	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", "", map[string]any{"items": []Item{sampleItem("a", at(0), "x")}})
+	store := NewMemoryStore()
+	h, token := authedHandler(t, store, Config{})
+	h = testHandler(failPush{Store: store}, Config{}, nil)
+	res := doJSON(t, h, http.MethodPost, "/api/v1/sync", token, map[string]any{"items": []Item{sampleItem("a", at(0), "x")}})
 	if res.Code != http.StatusInternalServerError {
 		t.Fatalf("status %d", res.Code)
 	}
@@ -612,7 +687,7 @@ func (errPing) Ping(context.Context) error { return errString("down") }
 
 type failPush struct{ Store }
 
-func (failPush) Push(context.Context, []Item) ([]PushResult, error) {
+func (failPush) Push(context.Context, []Item, *User) ([]PushResult, error) {
 	return nil, errString("disk on fire")
 }
 
