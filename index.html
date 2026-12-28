@@ -16,29 +16,36 @@
     <title>Cubby</title>
   </head>
   <body>
+    <header class="app-header">
+      <div class="app-bar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>Cubby</h1>
+        </div>
+        <nav class="desktop-nav" id="desktop-nav" aria-label="Main">
+          <button type="button" data-tab="new">New</button>
+          <button type="button" data-tab="items" class="active" aria-current="page">Items</button>
+          <button type="button" data-tab="stats">Stats</button>
+        </nav>
+        <button
+          type="button"
+          id="btn-app-menu"
+          class="menu-trigger"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="app-menu"
+          aria-label="Menu"
+        >
+          <span class="menu-trigger-icon" aria-hidden="true">⋯</span>
+          <span id="menu-badge" class="menu-badge" hidden></span>
+        </button>
+      </div>
+    </header>
+
     <div id="update-banner" class="update-banner" hidden>
       <p>Update available</p>
       <button type="button" class="btn btn-primary" data-action="reload-update">Reload</button>
     </div>
-
-    <header class="app-header">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <h1>Cubby</h1>
-          <p class="tagline">Home inventory</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <span id="status-pill" class="status-pill" data-state="online">Online</span>
-        <span id="sync-pill" class="status-pill sync-pill" data-state="local">Local only</span>
-        <span id="user-pill" class="status-pill user-pill" hidden></span>
-        <button type="button" id="btn-sync-now" class="btn btn-ghost">Sync now</button>
-        <button type="button" id="btn-sync-settings" class="btn btn-ghost">Sync settings</button>
-        <button type="button" id="btn-add" class="btn btn-primary">+ Add item</button>
-        <button type="button" id="btn-io" class="btn btn-ghost">Backup</button>
-      </div>
-    </header>
 
     <main class="app-main">
       <section id="view-new" class="view" hidden>
@@ -144,28 +151,6 @@
             <button type="button" id="btn-close-stats-text" class="btn btn-ghost">Close</button>
           </div>
         </article>
-
-        <article class="stats-card">
-          <h2>Sync</h2>
-          <p class="io-copy">Items stay on this device either way. Leave the server address blank when this page is already opened from the Cubby server. From GitHub Pages, paste the cluster address, then sign in.</p>
-          <div class="io-actions">
-            <button type="button" id="btn-sync-now-stats" class="btn btn-primary">Sync now</button>
-            <button type="button" id="btn-sync-settings-stats" class="btn btn-ghost">Sync settings</button>
-          </div>
-        </article>
-
-        <article class="stats-card">
-          <h2>Data / backup</h2>
-          <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
-          <div class="io-actions">
-            <button type="button" class="btn btn-primary" data-io="export-json">Export JSON</button>
-            <button type="button" class="btn btn-ghost" data-io="export-csv">Export CSV</button>
-            <label class="btn btn-ghost file-btn">
-              Import JSON
-              <input class="import-file" type="file" accept="application/json,.json" />
-            </label>
-          </div>
-        </article>
       </section>
     </main>
 
@@ -173,8 +158,59 @@
       <button type="button" data-tab="new"><span class="ic" aria-hidden="true">+</span><span>New</span></button>
       <button type="button" data-tab="items" class="active" aria-current="page"><span class="ic" aria-hidden="true">☰</span><span>Items</span></button>
       <button type="button" data-tab="stats"><span class="ic" aria-hidden="true">▦</span><span>Stats</span></button>
-      <button type="button" data-tab="users" id="tab-users" hidden><span class="ic" aria-hidden="true">☺</span><span>Users</span></button>
     </nav>
+
+    <div id="app-menu-backdrop" class="app-menu-backdrop" hidden></div>
+    <div
+      id="app-menu"
+      class="app-menu"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="app-menu-title"
+      hidden
+    >
+      <div class="app-menu-head">
+        <h2 id="app-menu-title">Menu</h2>
+        <button type="button" id="btn-close-menu" class="btn btn-ghost" aria-label="Close menu">Close</button>
+      </div>
+
+      <section class="menu-section" aria-labelledby="menu-sync-title">
+        <h3 id="menu-sync-title">Sync</h3>
+        <div class="menu-status">
+          <span id="status-pill" class="status-pill" data-state="online">Online</span>
+          <span id="sync-pill" class="status-pill sync-pill" data-state="local">Local only</span>
+        </div>
+        <div class="menu-actions">
+          <button type="button" id="btn-sync-now" class="btn btn-primary">Sync now</button>
+          <button type="button" id="btn-sync-settings" class="btn btn-ghost">Sync settings</button>
+        </div>
+      </section>
+
+      <section class="menu-section" aria-labelledby="menu-backup-title">
+        <h3 id="menu-backup-title">Data / Backup</h3>
+        <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
+        <div class="menu-actions">
+          <button type="button" class="btn btn-primary" data-io="export-json">Export JSON</button>
+          <button type="button" class="btn btn-ghost" data-io="export-csv">Export CSV</button>
+          <label class="btn btn-ghost file-btn">
+            Import JSON
+            <input class="import-file" type="file" accept="application/json,.json" />
+          </label>
+        </div>
+      </section>
+
+      <section class="menu-section" aria-labelledby="menu-account-title">
+        <h3 id="menu-account-title">Account</h3>
+        <p id="menu-account-summary" class="menu-account-summary">Not signed in</p>
+        <span id="user-pill" class="status-pill user-pill" hidden></span>
+        <div class="menu-actions">
+          <button type="button" id="btn-menu-sign-in" class="btn btn-primary">Sign in</button>
+          <button type="button" id="btn-menu-sign-out" class="btn btn-ghost" hidden>Sign out</button>
+          <button type="button" id="btn-menu-password" class="btn btn-ghost" hidden>Change password</button>
+          <button type="button" id="btn-menu-users" class="btn btn-ghost" hidden>Users</button>
+        </div>
+      </section>
+    </div>
 
     <dialog id="delete-dialog" class="confirm">
       <h2>Delete item?</h2>
@@ -280,22 +316,6 @@
       <p id="user-dialog-msg" class="form-note" hidden></p>
       <div class="sheet-actions">
         <button type="button" id="btn-save-user" class="btn btn-primary">Save user</button>
-      </div>
-    </dialog>
-
-    <dialog id="io-dialog" class="sheet">
-      <div class="sheet-head">
-        <h2>Backup & export</h2>
-        <button type="button" id="btn-close-io" class="btn btn-ghost">Close</button>
-      </div>
-      <p class="io-copy">Export a JSON backup for restore, or a CSV snapshot of live items. Import merges by item id and keeps the newer <code>updatedAt</code>.</p>
-      <div class="io-actions">
-        <button type="button" class="btn btn-primary" data-io="export-json">Export JSON</button>
-        <button type="button" class="btn btn-ghost" data-io="export-csv">Export CSV</button>
-        <label class="btn btn-ghost file-btn">
-          Import JSON
-          <input class="import-file" type="file" accept="application/json,.json" />
-        </label>
       </div>
     </dialog>
 

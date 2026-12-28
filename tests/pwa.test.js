@@ -49,7 +49,10 @@ describe('manifest, HTML, and service worker consistency', () => {
     assert.match(html, /Sign out/);
     assert.match(html, /Change password/);
     assert.match(html, /id="user-pill"/);
-    assert.match(html, /data-tab="users"/);
+    assert.match(html, /id="btn-menu-users"/);
+    assert.match(html, /id="btn-app-menu"/);
+    assert.match(html, /id="app-menu"/);
+    assert.match(html, /viewport-fit=cover/);
     assert.match(html, /History/);
     assert.match(html, /Update available/);
     assert.match(html, /data-tab="new"/);
@@ -73,7 +76,7 @@ describe('manifest, HTML, and service worker consistency', () => {
 
   it('precaches the app shell with a versioned cache-first worker', () => {
     assert.match(sw, /CACHE_VERSION/);
-    assert.match(sw, /cubby-shell-v8/);
+    assert.match(sw, /cubby-shell-v9/);
     assert.match(sw, /SKIP_WAITING/);
     const required = [
       './index.html',
