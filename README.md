@@ -2,7 +2,7 @@
 
 Cubby is a lightweight, offline-first home inventory PWA for iPhone (Safari / Add to Home Screen) and desktop browsers. Items live in IndexedDB. Optionally, the Go server in this repository keeps a few devices in sync through PostgreSQL.
 
-The app uses a tab layout: **New**, **Items**, and **Stats**. Admins also see **Users**. Add, duplicate, edit, and delete items from those tabs. Tap an item card to open its detail and history. The Stats tab shows tappable totals and breakdowns, plus sync and backup tools.
+The app uses a native-style layout: **New**, **Items**, and **Stats**. On phones those views sit in a bottom tab bar; on wide screens they sit in the top app bar. Sync, backup, account, and admin **Users** live in the **Menu** (⋯) so the main screen stays focused on inventory. Add, duplicate, edit, and delete items from those tabs. Tap an item card to open its detail and history. The Stats tab shows tappable totals and breakdowns.
 
 Open the cluster copy at [https://cubby.home.arpa](https://cubby.home.arpa) once it is deployed. The GitHub Pages copy stays at [https://lyonplus.github.io/cubby/](https://lyonplus.github.io/cubby/).
 
@@ -95,7 +95,7 @@ Deletes are tombstones (`deletedAt`), not hard removals, so other devices drop t
 
 The session token is saved in this browser's localStorage. Sessions are bearer tokens, not cookies, so the GitHub Pages origin can sync cross-origin. Sessions last 180 days and slide forward while the device keeps using the server. Clearing site data clears the session.
 
-A small **Online** / **Offline** pill sits next to a sync pill (**Local only**, **Synced**, a pending count, **Syncing…**, **Offline**, or **Sync error**) and, when signed in, the user's display name. Until someone signs in, the pill stays **Local only**.
+Open **Menu** to see a small **Online** / **Offline** pill next to a sync pill (**Local only**, **Synced**, a pending count, **Syncing…**, **Offline**, or **Sync error**) and, when signed in, the user's display name and role. The menu button shows a small badge when sync is pending, offline, or in error. Until someone signs in, the pill stays **Local only**.
 
 The old shared `API_TOKEN` is no longer accepted for sync. Existing devices should open **Sync settings**, ignore any saved bearer token, and sign in.
 

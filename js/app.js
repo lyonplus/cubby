@@ -73,7 +73,10 @@ function cacheElements() {
     'user-pill',
     'sync-dialog',
     'btn-sync-now',
-    'btn-sync-now-stats',
+    'btn-app-menu',
+    'app-menu',
+    'app-menu-backdrop',
+    'desktop-nav',
     'update-banner',
     'search',
     'filter-type',
@@ -95,13 +98,10 @@ function cacheElements() {
     'btn-clear-form',
     'delete-dialog',
     'delete-name',
-    'io-dialog',
     'toast',
     'toast-text',
     'toast-view',
-    'btn-add',
     'btn-add-empty',
-    'btn-io',
     'view-new',
     'view-items',
     'view-stats',
@@ -661,14 +661,71 @@ async function reloadItems() {
 
 function renderUserChrome() {
   const user = currentUser();
+  const signedIn = Boolean(user);
   if (els['user-pill']) {
-    els['user-pill'].hidden = !user;
-    els['user-pill'].textContent = user ? (user.displayName || user.username) : '';
+    els['user-pill'].hidden = !signedIn;
+    els['user-pill'].textContent = signedIn ? (user.displayName || user.username) : '';
   }
+  const summary = document.getElementById('menu-account-summary');
+  if (summary) {
+    summary.textContent = signedIn
+      ? `${user.displayName || user.username} · ${user.role || 'member'}`
+      : 'Not signed in';
+  }
+  const signIn = document.getElementById('btn-menu-sign-in');
+  const signOut = document.getElementById('btn-menu-sign-out');
+  const password = document.getElementById('btn-menu-password');
+  const usersBtn = document.getElementById('btn-menu-users');
+  if (signIn) signIn.hidden = signedIn;
+  if (signOut) signOut.hidden = !signedIn;
+  if (password) password.hidden = !signedIn;
   const admin = isAdmin(user);
-  const tab = document.getElementById('tab-users');
-  if (tab) tab.hidden = !admin;
+  if (usersBtn) usersBtn.hidden = !admin;
   if (!admin && state.tab === 'users') showTab('stats');
+}
+
+function menuIsOpen() {
+  return Boolean(els['app-menu'] && !els['app-menu'].hidden);
+}
+
+function menuFocusable() {
+  if (!els['app-menu']) return [];
+  return [...els['app-menu'].querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
+}
+
+function openAppMenu() {
+  if (!els['app-menu'] || !els['btn-app-menu']) return;
+  els['app-menu'].hidden = false;
+  if (els['app-menu-backdrop']) els['app-menu-backdrop'].hidden = false;
+  els['btn-app-menu'].setAttribute('aria-expanded', 'true');
+  document.body.classList.add('menu-open');
+  const first = menuFocusable()[0] || els['app-menu'];
+  first.focus?.();
+}
+
+function closeAppMenu({ restoreFocus = true } = {}) {
+  if (!els['app-menu'] || !els['btn-app-menu']) return;
+  const wasOpen = menuIsOpen();
+  els['app-menu'].hidden = true;
+  if (els['app-menu-backdrop']) els['app-menu-backdrop'].hidden = true;
+  els['btn-app-menu'].setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('menu-open');
+  if (restoreFocus && wasOpen) els['btn-app-menu'].focus();
+}
+
+function toggleAppMenu() {
+  if (menuIsOpen()) closeAppMenu();
+  else openAppMenu();
+}
+
+function setNavActive(name) {
+  document.querySelectorAll('[data-tab]').forEach((button) => {
+    const on = button.dataset.tab === name;
+    button.classList.toggle('active', on);
+    if (on) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
 }
 
 function openItemDetail(item) {
@@ -709,16 +766,12 @@ function openItemDetail(item) {
 function showTab(name) {
   state.tab = name;
   hideToast();
+  closeAppMenu({ restoreFocus: false });
   els['view-new'].hidden = name !== 'new';
   els['view-items'].hidden = name !== 'items';
   els['view-stats'].hidden = name !== 'stats';
   if (els['view-users']) els['view-users'].hidden = name !== 'users';
-  els.tabbar.querySelectorAll('button').forEach((button) => {
-    const on = button.dataset.tab === name;
-    button.classList.toggle('active', on);
-    if (on) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  });
+  setNavActive(name);
   if (name === 'stats') renderStats();
   if (name === 'items') renderList();
   if (name === 'users') renderUsers().catch((error) => toast(error.message || 'Could not load users.'));
@@ -809,7 +862,7 @@ async function onImportFile(file) {
   const result = await applyImport(state.store, parsed.items, parsed.history || []);
   const extra = parsed.rejected?.length ? ` ${parsed.rejected.length} invalid skipped.` : '';
   toast(`Imported: ${result.stats.inserted} new, ${result.stats.updated} updated, ${result.stats.kept} kept.${extra}`);
-  els['io-dialog'].close();
+  closeAppMenu({ restoreFocus: false });
   await reloadItems();
   state.sync?.scheduleSync();
 }
@@ -931,10 +984,18 @@ async function shareStats() {
   showStatsTextBox(text, "Couldn't copy automatically. Long-press or select the text below and copy it.");
 }
 
+function onPrimaryNavClick(event) {
+  const button = event.target.closest('button[data-tab]');
+  if (!button) return;
+  if (button.dataset.tab === 'new' && !state.editingId && !formHasContent()) {
+    fillForm(null);
+    updateFormChrome();
+  }
+  showTab(button.dataset.tab);
+}
+
 function bindEvents() {
-  els['btn-add'].addEventListener('click', () => startNewForm());
   els['btn-add-empty'].addEventListener('click', () => startNewForm());
-  els['btn-io'].addEventListener('click', () => els['io-dialog'].showModal());
   els['btn-dup-last'].addEventListener('click', duplicateLast);
   els['btn-clear-form'].addEventListener('click', () => {
     if (state.editingId) {
@@ -951,14 +1012,50 @@ function bindEvents() {
     showTab('items');
   });
 
-  els.tabbar.addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-tab]');
-    if (!button) return;
-    if (button.dataset.tab === 'new' && !state.editingId && !formHasContent()) {
-      fillForm(null);
-      updateFormChrome();
+  els.tabbar.addEventListener('click', onPrimaryNavClick);
+  els['desktop-nav']?.addEventListener('click', onPrimaryNavClick);
+
+  els['btn-app-menu']?.addEventListener('click', toggleAppMenu);
+  document.getElementById('btn-close-menu')?.addEventListener('click', () => closeAppMenu());
+  els['app-menu-backdrop']?.addEventListener('click', () => closeAppMenu());
+  document.addEventListener('keydown', (event) => {
+    if (!menuIsOpen()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAppMenu();
+      return;
     }
-    showTab(button.dataset.tab);
+    if (event.key !== 'Tab') return;
+    const items = menuFocusable();
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  document.getElementById('btn-menu-sign-in')?.addEventListener('click', () => {
+    closeAppMenu({ restoreFocus: false });
+    state.sync?.openSettings();
+  });
+  document.getElementById('btn-menu-sign-out')?.addEventListener('click', () => {
+    closeAppMenu({ restoreFocus: false });
+    state.sync?.signOut();
+  });
+  document.getElementById('btn-menu-password')?.addEventListener('click', () => {
+    closeAppMenu({ restoreFocus: false });
+    document.getElementById('password-dialog')?.showModal();
+  });
+  document.getElementById('btn-menu-users')?.addEventListener('click', () => {
+    showTab('users');
+  });
+  document.getElementById('btn-sync-settings')?.addEventListener('click', () => {
+    closeAppMenu({ restoreFocus: false });
   });
 
   els.search.addEventListener('input', () => {
@@ -1029,17 +1126,22 @@ function bindEvents() {
     els['delete-dialog'].close();
   });
   $('btn-confirm-delete').addEventListener('click', confirmDelete);
-  $('btn-close-io').addEventListener('click', () => els['io-dialog'].close());
   els['toast-view'].addEventListener('click', () => {
     if (state.lastSavedId) viewSavedItem(state.lastSavedId);
   });
   $('toast-close').addEventListener('click', hideToast);
 
   document.querySelectorAll('[data-io="export-json"]').forEach((button) => {
-    button.addEventListener('click', exportJson);
+    button.addEventListener('click', () => {
+      exportJson();
+      closeAppMenu({ restoreFocus: false });
+    });
   });
   document.querySelectorAll('[data-io="export-csv"]').forEach((button) => {
-    button.addEventListener('click', exportCsv);
+    button.addEventListener('click', () => {
+      exportCsv();
+      closeAppMenu({ restoreFocus: false });
+    });
   });
   document.querySelectorAll('.import-file').forEach((input) => {
     input.addEventListener('change', async () => {
@@ -1055,8 +1157,10 @@ function bindEvents() {
     });
   });
 
-  els['btn-sync-now']?.addEventListener('click', () => state.sync?.onSyncNowClick());
-  els['btn-sync-now-stats']?.addEventListener('click', () => state.sync?.onSyncNowClick());
+  els['btn-sync-now']?.addEventListener('click', () => {
+    closeAppMenu({ restoreFocus: false });
+    state.sync?.onSyncNowClick();
+  });
   document.getElementById('btn-close-item')?.addEventListener('click', () => document.getElementById('item-dialog')?.close());
   document.getElementById('btn-detail-edit')?.addEventListener('click', () => {
     const item = state.items.find((entry) => entry.id === state.detailId && isLive(entry));

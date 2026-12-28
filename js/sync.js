@@ -159,6 +159,22 @@ export function createSyncController({
     statusEl.dataset.state = state;
     statusEl.textContent = text;
     statusEl.setAttribute('aria-label', text);
+    updateMenuBadge(state);
+  }
+
+  function updateMenuBadge(state) {
+    const badge = globalThis.document?.getElementById('menu-badge');
+    const trigger = globalThis.document?.getElementById('btn-app-menu');
+    const alert = state === 'pending' || state === 'offline' || state === 'error';
+    if (badge) {
+      badge.hidden = !alert;
+      badge.dataset.state = state;
+    }
+    if (trigger) {
+      trigger.dataset.syncState = state;
+      const baseLabel = 'Menu';
+      trigger.setAttribute('aria-label', alert ? `${baseLabel}, sync ${state}` : baseLabel);
+    }
   }
 
   function syncActiveBase() {
@@ -361,6 +377,10 @@ export function createSyncController({
     }
   }
 
+  let openSettingsDialog = () => {
+    globalThis.document?.getElementById('sync-dialog')?.showModal();
+  };
+
   function bindSettingsDialog(dialog) {
     if (!dialog) return;
     const server = dialog.querySelector('#sync-server');
@@ -402,6 +422,7 @@ export function createSyncController({
       dialog.showModal();
       server?.focus();
     };
+    openSettingsDialog = open;
     document.getElementById('btn-sync-settings')?.addEventListener('click', open);
     document.getElementById('btn-sync-settings-stats')?.addEventListener('click', open);
     dialog.querySelector('#btn-close-sync')?.addEventListener('click', () => dialog.close());
@@ -532,6 +553,16 @@ export function createSyncController({
     await syncNow();
   }
 
+  async function signOut() {
+    const base = await resolveBase();
+    await logout(base);
+    sessionReady = false;
+    phase = 'local';
+    onSessionChanged?.();
+    await renderStatus();
+    toast?.('Signed out. Items stay on this device.');
+  }
+
   function start() {
     renderStatus();
     scheduleSync(0);
@@ -550,5 +581,7 @@ export function createSyncController({
     bindPasswordDialog,
     onSyncNowClick,
     resolveBase,
+    openSettings: () => openSettingsDialog(),
+    signOut,
   };
 }
