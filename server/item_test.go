@@ -52,7 +52,7 @@ func TestPushAcceptsHouseholdAndTools(t *testing.T) {
 	tools := sampleItem("t1", when, "")
 	tools.Type = "tools"
 	tools.Name = "Drill"
-	tools.Fields = json.RawMessage(`{"category":"power","serialNo":"SN-22"}`)
+	tools.Fields = json.RawMessage(`{"category":"power","serialNo":"SN-22","unit":"set"}`)
 
 	res := mustPush(t, store, household, tools)
 	if len(res) != 2 || res[0].Status != "accepted" || res[1].Status != "accepted" {
@@ -68,5 +68,13 @@ func TestPushAcceptsHouseholdAndTools(t *testing.T) {
 	}
 	if got["h1"] != "household" || got["t1"] != "tools" {
 		t.Fatalf("types: %#v", got)
+	}
+	for _, it := range page.Items {
+		if it.ID != "t1" {
+			continue
+		}
+		if !strings.Contains(string(it.Fields), `"unit":"set"`) && !strings.Contains(string(it.Fields), `"unit": "set"`) {
+			t.Fatalf("tools unit should round-trip in fields: %s", it.Fields)
+		}
 	}
 }

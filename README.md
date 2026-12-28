@@ -70,7 +70,9 @@ Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 - **Electronics:** `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`
 - **Groceries:** `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`
 - **Household:** `category`, `brand`, `owner`, `expiryDate`, `unit`
-- **Tools:** `category`, `brand`, `model`, `serialNo`, `warrantyUntil`
+- **Tools:** `category`, `brand`, `model`, `serialNo`, `warrantyUntil`, `unit`
+
+For groceries, household, and tools, `unit` is stored in `fields.unit` and edited next to quantity. Item cards show the unit beside quantity (for example `Qty 2 rolls`).
 
 **Expiring soon / Expired** uses `expiryDate` (documents, groceries, household) or `warrantyUntil` (electronics, tools) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 

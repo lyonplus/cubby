@@ -1,8 +1,12 @@
 import {
   BASE_FIELDS,
   TYPE_SCHEMAS,
+  detailTypeFields,
+  formatQuantityLabel,
   optionLabel,
   typeFields,
+  typeUsesUnit,
+  unitFieldFor,
   validateItemInput,
 } from './schema.js';
 import {
@@ -144,6 +148,7 @@ function fieldControl(field, value) {
   const id = `field-${field.key}`;
   const wrap = document.createElement('label');
   wrap.className = `field field-${field.kind}`;
+  wrap.dataset.field = field.key;
   wrap.htmlFor = id;
 
   const caption = document.createElement('span');
@@ -192,6 +197,38 @@ function fieldControl(field, value) {
   return wrap;
 }
 
+function quantityUnitRow() {
+  const row = document.createElement('div');
+  row.className = 'qty-unit-row';
+  row.id = 'qty-unit-row';
+  const quantityField = BASE_FIELDS.find((field) => field.key === 'quantity');
+  row.append(fieldControl(quantityField, quantityField.default ?? 1));
+  const unitField = { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, pack, bottle' };
+  const unitWrap = fieldControl(unitField, '');
+  unitWrap.id = 'unit-field-wrap';
+  unitWrap.hidden = true;
+  row.append(unitWrap);
+  return row;
+}
+
+function syncUnitField(type, value = '') {
+  const usesUnit = typeUsesUnit(type);
+  const row = document.getElementById('qty-unit-row');
+  const wrap = document.getElementById('unit-field-wrap');
+  const input = document.getElementById('field-unit');
+  const base = document.getElementById('base-fields');
+  row?.classList.toggle('has-unit', usesUnit);
+  base?.classList.toggle('has-unit', usesUnit);
+  if (wrap) wrap.hidden = !usesUnit;
+  if (input) {
+    input.disabled = !usesUnit;
+    input.value = usesUnit ? (value ?? '') : '';
+    const placeholder = unitFieldFor(type)?.placeholder;
+    if (placeholder) input.placeholder = placeholder;
+    else input.removeAttribute('placeholder');
+  }
+}
+
 function renderTypeFields(type, values = {}) {
   els['type-fields'].replaceChildren();
   const schema = TYPE_SCHEMAS[type];
@@ -200,7 +237,7 @@ function renderTypeFields(type, values = {}) {
   heading.className = 'type-fields-title';
   heading.textContent = `${schema.label} details`;
   els['type-fields'].append(heading);
-  for (const field of schema.fields) {
+  for (const field of detailTypeFields(type)) {
     els['type-fields'].append(fieldControl(field, values[field.key]));
   }
 }
@@ -235,6 +272,7 @@ function fillForm(item) {
   form.elements.quantity.value = item?.quantity ?? 1;
   form.elements.notes.value = item?.notes || '';
   renderTypeFields(form.elements.type.value, item?.fields || {});
+  syncUnitField(form.elements.type.value, item?.fields?.unit || '');
 }
 
 function showFormErrors(errors) {
@@ -397,9 +435,7 @@ function statusChips(item) {
 function itemMeta(item) {
   const bits = [];
   if (item.location) bits.push(item.location);
-  const qty = item.quantity ?? 1;
-  const unit = (item.type === 'groceries' || item.type === 'household') && item.fields?.unit ? ` ${item.fields.unit}` : '';
-  bits.push(`Qty ${qty}${unit}`);
+  bits.push(formatQuantityLabel(item));
   if (item.type === 'clothes') {
     if (item.fields?.category) bits.push(item.fields.category);
     if (item.fields?.size) bits.push(`Size ${item.fields.size}`);
@@ -983,7 +1019,9 @@ function bindEvents() {
   });
 
   els['item-form'].elements.type.addEventListener('change', () => {
-    renderTypeFields(els['item-form'].elements.type.value, {});
+    const type = els['item-form'].elements.type.value;
+    renderTypeFields(type, {});
+    syncUnitField(type, '');
   });
   els['item-form'].addEventListener('submit', saveForm);
   $('btn-cancel-delete').addEventListener('click', () => {
@@ -1088,7 +1126,11 @@ function buildBaseForm() {
   const host = $('base-fields');
   host.replaceChildren();
   for (const field of BASE_FIELDS) {
-    host.append(fieldControl(field, field.key === 'quantity' ? 1 : field.key === 'type' ? 'clothes' : ''));
+    if (field.key === 'quantity') {
+      host.append(quantityUnitRow());
+      continue;
+    }
+    host.append(fieldControl(field, field.key === 'type' ? 'clothes' : ''));
   }
 }
 

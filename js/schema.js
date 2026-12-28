@@ -2,6 +2,9 @@
 
 export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools'];
 
+/** Types where a unit of measure belongs next to quantity. */
+export const UNIT_ITEM_TYPES = ['groceries', 'household', 'tools'];
+
 export const BASE_FIELDS = [
   { key: 'name', label: 'Name', kind: 'text', required: true, autocomplete: 'off' },
   { key: 'type', label: 'Type', kind: 'select', required: true, options: ITEM_TYPES.map((value) => ({ value, label: titleCase(value) })) },
@@ -85,7 +88,7 @@ export const TYPE_SCHEMAS = {
           { value: 'freezer', label: 'Freezer' },
         ],
       },
-      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, g, kg, pack, bottle' },
+      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, pack, bottle' },
       { key: 'openedDate', label: 'Opened date', kind: 'date' },
       { key: 'restockAt', label: 'Restock at', kind: 'number', min: 0, step: 'any', optional: true },
     ],
@@ -110,7 +113,7 @@ export const TYPE_SCHEMAS = {
       { key: 'brand', label: 'Brand', kind: 'text' },
       { key: 'owner', label: 'Owner', kind: 'text' },
       { key: 'expiryDate', label: 'Expiry date', kind: 'date' },
-      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, pack, bottle, box' },
+      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, pack, box' },
     ],
   },
   tools: {
@@ -133,6 +136,7 @@ export const TYPE_SCHEMAS = {
       { key: 'model', label: 'Model', kind: 'text' },
       { key: 'serialNo', label: 'Serial no.', kind: 'text' },
       { key: 'warrantyUntil', label: 'Warranty until', kind: 'date' },
+      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, set, pack' },
     ],
   },
 };
@@ -155,6 +159,26 @@ export function listTypeSchemas() {
 
 export function typeFields(type) {
   return getTypeSchema(type)?.fields ?? [];
+}
+
+export function typeUsesUnit(type) {
+  return UNIT_ITEM_TYPES.includes(type);
+}
+
+export function unitFieldFor(type) {
+  if (!typeUsesUnit(type)) return null;
+  return typeFields(type).find((field) => field.key === 'unit') || null;
+}
+
+/** Type-specific fields shown in the details section (unit is edited next to quantity). */
+export function detailTypeFields(type) {
+  return typeFields(type).filter((field) => field.key !== 'unit');
+}
+
+export function formatQuantityLabel(item) {
+  const qty = item?.quantity ?? 1;
+  const unit = typeUsesUnit(item?.type) ? String(item?.fields?.unit || '').trim() : '';
+  return unit ? `Qty ${qty} ${unit}` : `Qty ${qty}`;
 }
 
 export function isItemType(type) {

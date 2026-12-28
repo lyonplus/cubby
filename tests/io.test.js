@@ -135,23 +135,28 @@ describe('CSV export', () => {
     });
     const drill = make('t1', 'Drill', '2026-12-01T00:00:00.000Z', {
       type: 'tools',
-      fields: { category: 'power', brand: 'Makita', model: 'XFD131', serialNo: 'SN-22' },
+      fields: { category: 'power', brand: 'Makita', model: 'XFD131', serialNo: 'SN-22', unit: 'set' },
     });
     const csv = serializeCsvExport([umbrella, drill]);
     const [header, first, second] = csv.trim().split('\n');
     assert.match(header, /category/);
     assert.match(header, /warrantyUntil/);
+    assert.match(header, /(?:^|,)unit(?:,|$)/);
     assert.match(first, /household/);
     assert.match(first, /Umbrella/);
     assert.match(first, /personal/);
+    assert.match(first, /pcs/);
     assert.match(second, /tools/);
     assert.match(second, /Makita/);
     assert.match(second, /SN-22/);
+    assert.match(second, /set/);
 
     const json = serializeJsonExport([umbrella, drill], { exportedAt: '2026-12-24T00:00:00.000Z' });
     const parsed = parseImportJson(json);
     assert.equal(parsed.ok, true);
     assert.equal(parsed.items.find((i) => i.id === 'h1').type, 'household');
+    assert.equal(parsed.items.find((i) => i.id === 'h1').fields.unit, 'pcs');
     assert.equal(parsed.items.find((i) => i.id === 't1').fields.serialNo, 'SN-22');
+    assert.equal(parsed.items.find((i) => i.id === 't1').fields.unit, 'set');
   });
 });
