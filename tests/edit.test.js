@@ -60,6 +60,21 @@ describe('duplicate items', () => {
     assert.deepEqual(draft.clearedUniqueFields, ['referenceNo']);
   });
 
+  it('clears tool serial numbers on duplicate', () => {
+    const source = createItem(
+      {
+        type: 'tools',
+        name: 'Drill',
+        fields: { category: 'power', brand: 'Makita', serialNo: 'SN-22' },
+      },
+      { id: 'tool-1' },
+    );
+    const draft = duplicateDraft(source);
+    assert.equal(draft.fields.serialNo, '');
+    assert.equal(draft.fields.brand, 'Makita');
+    assert.deepEqual(draft.clearedUniqueFields, ['serialNo']);
+  });
+
   it('picks the most recently updated live item for duplicate last', () => {
     const older = createItem({ type: 'clothes', name: 'Coat' }, { id: 'a', now: new Date('2026-12-01T00:00:00.000Z') });
     const newer = createItem({ type: 'clothes', name: 'Hat' }, { id: 'b', now: new Date('2026-12-02T00:00:00.000Z') });

@@ -1,0 +1,72 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestValidateItemAcceptsHouseholdAndTools(t *testing.T) {
+	when := time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
+	for _, typ := range []string{"clothes", "documents", "electronics", "groceries", "household", "tools"} {
+		it := Item{
+			ID:        "id-" + typ,
+			Type:      typ,
+			Name:      "Sample " + typ,
+			Quantity:  1,
+			Fields:    json.RawMessage(`{}`),
+			CreatedAt: when,
+			UpdatedAt: when,
+		}
+		if err := validateItem(it, 0); err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+	}
+
+	bad := Item{
+		ID:        "id-toys",
+		Type:      "toys",
+		Name:      "Blocks",
+		Quantity:  1,
+		Fields:    json.RawMessage(`{}`),
+		CreatedAt: when,
+		UpdatedAt: when,
+	}
+	err := validateItem(bad, 0)
+	if err == nil || !strings.Contains(err.Error(), "type must be") {
+		t.Fatalf("expected type error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "household") || !strings.Contains(err.Error(), "tools") {
+		t.Fatalf("error should list new types: %v", err)
+	}
+}
+
+func TestPushAcceptsHouseholdAndTools(t *testing.T) {
+	store := NewMemoryStore()
+	when := at(4)
+	household := sampleItem("h1", when, "")
+	household.Type = "household"
+	household.Name = "Umbrella"
+	household.Fields = json.RawMessage(`{"category":"personal","brand":"Muji"}`)
+	tools := sampleItem("t1", when, "")
+	tools.Type = "tools"
+	tools.Name = "Drill"
+	tools.Fields = json.RawMessage(`{"category":"power","serialNo":"SN-22"}`)
+
+	res := mustPush(t, store, household, tools)
+	if len(res) != 2 || res[0].Status != "accepted" || res[1].Status != "accepted" {
+		t.Fatalf("push: %#v", res)
+	}
+	page := mustPull(t, store, 0, 10)
+	if len(page.Items) != 2 {
+		t.Fatalf("want 2 rows, got %d", len(page.Items))
+	}
+	got := map[string]string{}
+	for _, it := range page.Items {
+		got[it.ID] = it.Type
+	}
+	if got["h1"] != "household" || got["t1"] != "tools" {
+		t.Fatalf("types: %#v", got)
+	}
+}

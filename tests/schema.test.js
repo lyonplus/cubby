@@ -13,8 +13,8 @@ import {
 import { createItem, updateItem } from '../js/items.js';
 
 describe('type schema registry', () => {
-  it('registers the four v1 types with labels and fields', () => {
-    assert.deepEqual(ITEM_TYPES, ['clothes', 'documents', 'electronics', 'groceries']);
+  it('registers the item types with labels and fields', () => {
+    assert.deepEqual(ITEM_TYPES, ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools']);
     for (const type of ITEM_TYPES) {
       const schema = getTypeSchema(type);
       assert.equal(schema.id, type);
@@ -48,6 +48,22 @@ describe('type schema registry', () => {
     assert.deepEqual(keys, ['expiryDate', 'storage', 'unit', 'openedDate', 'restockAt']);
     const storage = TYPE_SCHEMAS.groceries.fields.find((f) => f.key === 'storage');
     assert.deepEqual(storage.options.map((o) => o.value), ['pantry', 'fridge', 'freezer']);
+  });
+
+  it('defines household fields', () => {
+    const keys = TYPE_SCHEMAS.household.fields.map((f) => f.key);
+    assert.deepEqual(keys, ['category', 'brand', 'owner', 'expiryDate', 'unit']);
+    const category = TYPE_SCHEMAS.household.fields.find((f) => f.key === 'category');
+    assert.deepEqual(category.options.map((o) => o.value), ['kitchen', 'bath', 'cleaning', 'stationery', 'personal', 'other']);
+    assert.equal(optionLabel('household', 'category', 'bath'), 'Bath');
+  });
+
+  it('defines tools fields', () => {
+    const keys = TYPE_SCHEMAS.tools.fields.map((f) => f.key);
+    assert.deepEqual(keys, ['category', 'brand', 'model', 'serialNo', 'warrantyUntil']);
+    const category = TYPE_SCHEMAS.tools.fields.find((f) => f.key === 'category');
+    assert.deepEqual(category.options.map((o) => o.value), ['hand', 'power', 'measuring', 'hardware', 'other']);
+    assert.equal(optionLabel('tools', 'category', 'power'), 'Power');
   });
 });
 
@@ -150,6 +166,62 @@ describe('field normalization and validation', () => {
       fields: { storage: 'garage' },
     });
     assert.equal(badStorage.ok, false);
+  });
+
+  it('normalizes household and tools fields', () => {
+    const household = normalizeTypeFields('household', {
+      category: 'bath',
+      brand: '  Muji ',
+      owner: 'Sam',
+      expiryDate: '2027-03-01',
+      unit: 'bottle',
+      extra: 'drop-me',
+    });
+    assert.deepEqual(household, {
+      category: 'bath',
+      brand: 'Muji',
+      owner: 'Sam',
+      expiryDate: '2027-03-01',
+      unit: 'bottle',
+    });
+
+    const tools = normalizeTypeFields('tools', {
+      category: 'power',
+      brand: 'Makita',
+      model: 'XFD131',
+      serialNo: ' SN-22 ',
+      warrantyUntil: '2028-01-15',
+    });
+    assert.equal(tools.serialNo, 'SN-22');
+    assert.equal(tools.model, 'XFD131');
+
+    const householdItem = validateItemInput({
+      type: 'household',
+      name: 'Umbrella',
+      fields: { category: 'personal' },
+    });
+    assert.equal(householdItem.ok, true);
+
+    const toolsItem = validateItemInput({
+      type: 'tools',
+      name: 'Tape measure',
+      fields: { category: 'measuring' },
+    });
+    assert.equal(toolsItem.ok, true);
+
+    const badHousehold = validateItemInput({
+      type: 'household',
+      name: 'Soap',
+      fields: { category: 'garage' },
+    });
+    assert.equal(badHousehold.ok, false);
+
+    const badTools = validateItemInput({
+      type: 'tools',
+      name: 'Drill',
+      fields: { category: 'garden' },
+    });
+    assert.equal(badTools.ok, false);
   });
 
   it('rejects negative quantity', () => {

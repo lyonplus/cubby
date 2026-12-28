@@ -41,6 +41,7 @@ export function emptyFilters() {
     storage: '',
     brand: '',
     digitalCopy: '',
+    category: '',
   };
 }
 
@@ -67,6 +68,7 @@ export function filterItems(items, filters = {}, { today = new Date() } = {}) {
     storage = '',
     brand = '',
     digitalCopy = '',
+    category = '',
     includeDeleted = false,
   } = filters;
 
@@ -87,6 +89,7 @@ export function filterItems(items, filters = {}, { today = new Date() } = {}) {
     if (!fieldEquals(item, 'season', season)) return false;
     if (!fieldEquals(item, 'storage', storage)) return false;
     if (!fieldEquals(item, 'brand', brand)) return false;
+    if (!fieldEquals(item, 'category', category)) return false;
     if (digitalCopy === 'yes' && item.fields?.hasDigitalCopy !== true) return false;
     if (digitalCopy === 'no' && item.fields?.hasDigitalCopy === true) return false;
     if (!matchesSearch(item, query)) return false;
@@ -109,6 +112,8 @@ export function summarizeItems(items, { today = new Date() } = {}) {
     documents: 0,
     electronics: 0,
     groceries: 0,
+    household: 0,
+    tools: 0,
   };
   let expiringSoon = 0;
   let expired = 0;

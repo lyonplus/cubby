@@ -320,6 +320,8 @@ button, .file-btn, select, input, textarea {
 .type-documents { background: #efe6d8; color: #6a4a22; }
 .type-electronics { background: #e4e8f2; color: #2d3d66; }
 .type-groceries { background: #e5f0df; color: #2d5a2d; }
+.type-household { background: #f3e6dc; color: #7a4328; }
+.type-tools { background: #e6e8ea; color: #3d4a52; }
 
 .item-meta, .item-notes {
   margin: 8px 0 0;
