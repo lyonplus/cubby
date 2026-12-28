@@ -73,7 +73,7 @@ describe('manifest, HTML, and service worker consistency', () => {
 
   it('precaches the app shell with a versioned cache-first worker', () => {
     assert.match(sw, /CACHE_VERSION/);
-    assert.match(sw, /cubby-shell-v\d+/);
+    assert.match(sw, /cubby-shell-v8/);
     assert.match(sw, /SKIP_WAITING/);
     const required = [
       './index.html',

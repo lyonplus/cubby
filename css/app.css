@@ -467,6 +467,16 @@ dialog::backdrop {
   gap: 10px;
 }
 
+.qty-unit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.qty-unit-row.has-unit {
+  grid-template-columns: minmax(5.75rem, 0.38fr) minmax(0, 1fr);
+}
+
 .field { display: grid; gap: 6px; }
 .field-label { font-size: 0.86rem; font-weight: 700; color: var(--muted); }
 .field-check {
@@ -629,6 +639,10 @@ table.stats tr.tap:active { background: #efe6d8; }
 
   .form-grid { grid-template-columns: 1fr 1fr; }
   .field-textarea, .field:has(textarea) { grid-column: 1 / -1; }
+  #base-fields.has-unit .field[data-field="location"],
+  #base-fields.has-unit .qty-unit-row {
+    grid-column: 1 / -1;
+  }
 
   .stat-grid { grid-template-columns: repeat(4, 1fr); }
 

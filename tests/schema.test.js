@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import {
   ITEM_TYPES,
   TYPE_SCHEMAS,
+  UNIT_ITEM_TYPES,
+  detailTypeFields,
   emptyFields,
+  formatQuantityLabel,
   getTypeSchema,
   normalizeItemInput,
   normalizeTypeFields,
   optionLabel,
+  typeUsesUnit,
+  unitFieldFor,
   validateItemInput,
 } from '../js/schema.js';
 import { createItem, updateItem } from '../js/items.js';
@@ -60,10 +65,25 @@ describe('type schema registry', () => {
 
   it('defines tools fields', () => {
     const keys = TYPE_SCHEMAS.tools.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['category', 'brand', 'model', 'serialNo', 'warrantyUntil']);
+    assert.deepEqual(keys, ['category', 'brand', 'model', 'serialNo', 'warrantyUntil', 'unit']);
     const category = TYPE_SCHEMAS.tools.fields.find((f) => f.key === 'category');
     assert.deepEqual(category.options.map((o) => o.value), ['hand', 'power', 'measuring', 'hardware', 'other']);
     assert.equal(optionLabel('tools', 'category', 'power'), 'Power');
+  });
+
+  it('supports unit on groceries, household, and tools only', () => {
+    assert.deepEqual(UNIT_ITEM_TYPES, ['groceries', 'household', 'tools']);
+    for (const type of ['groceries', 'household', 'tools']) {
+      assert.equal(typeUsesUnit(type), true);
+      assert.equal(unitFieldFor(type)?.key, 'unit');
+      assert.equal(TYPE_SCHEMAS[type].fields.some((field) => field.key === 'unit'), true);
+      assert.equal(detailTypeFields(type).some((field) => field.key === 'unit'), false);
+    }
+    for (const type of ['clothes', 'documents', 'electronics']) {
+      assert.equal(typeUsesUnit(type), false);
+      assert.equal(unitFieldFor(type), null);
+      assert.equal(TYPE_SCHEMAS[type].fields.some((field) => field.key === 'unit'), false);
+    }
   });
 });
 
@@ -191,9 +211,13 @@ describe('field normalization and validation', () => {
       model: 'XFD131',
       serialNo: ' SN-22 ',
       warrantyUntil: '2028-01-15',
+      unit: ' set ',
+      extra: 'drop-me',
     });
     assert.equal(tools.serialNo, 'SN-22');
     assert.equal(tools.model, 'XFD131');
+    assert.equal(tools.unit, 'set');
+    assert.equal(tools.extra, undefined);
 
     const householdItem = validateItemInput({
       type: 'household',
@@ -258,5 +282,43 @@ describe('field normalization and validation', () => {
     });
     assert.equal(value.fields.color, 'red');
     assert.equal(value.fields.serialNo, undefined);
+  });
+
+  it('keeps unit in fields.unit for types that use it', () => {
+    const groceries = normalizeItemInput({
+      type: 'groceries',
+      name: 'Milk',
+      quantity: 2,
+      fields: { unit: 'bottle' },
+    });
+    assert.equal(groceries.fields.unit, 'bottle');
+
+    const tools = normalizeItemInput({
+      type: 'tools',
+      name: 'Screwdriver',
+      quantity: 1,
+      fields: { unit: 'set', category: 'hand' },
+    });
+    assert.equal(tools.fields.unit, 'set');
+    assert.equal(tools.quantity, 1);
+
+    const clothes = normalizeItemInput({
+      type: 'clothes',
+      name: 'Coat',
+      fields: { unit: 'pcs', color: 'navy' },
+    });
+    assert.equal(clothes.fields.unit, undefined);
+    assert.equal(clothes.fields.color, 'navy');
+  });
+});
+
+describe('quantity and unit display labels', () => {
+  it('places unit next to quantity, including when quantity is 1', () => {
+    assert.equal(formatQuantityLabel({ type: 'groceries', quantity: 2, fields: { unit: 'rolls' } }), 'Qty 2 rolls');
+    assert.equal(formatQuantityLabel({ type: 'household', quantity: 3, fields: { unit: 'tubes' } }), 'Qty 3 tubes');
+    assert.equal(formatQuantityLabel({ type: 'tools', quantity: 1, fields: { unit: 'set' } }), 'Qty 1 set');
+    assert.equal(formatQuantityLabel({ type: 'groceries', quantity: 1, fields: { unit: 'roll' } }), 'Qty 1 roll');
+    assert.equal(formatQuantityLabel({ type: 'household', quantity: 1, fields: { unit: '' } }), 'Qty 1');
+    assert.equal(formatQuantityLabel({ type: 'clothes', quantity: 2, fields: { unit: 'pcs' } }), 'Qty 2');
   });
 });

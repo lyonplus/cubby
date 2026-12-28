@@ -91,7 +91,16 @@ describe('search', () => {
     assert.equal(matchesSearch(inventory[1], 'passport'), true);
     assert.equal(matchesSearch(inventory[3], 'xm5'), true);
     assert.equal(matchesSearch(inventory[5], 'fridge'), true);
+    assert.equal(matchesSearch(inventory[5], 'bottle'), true);
     assert.equal(matchesSearch(inventory[0], 'passport'), false);
+
+    const screwdriver = item({
+      id: 't1',
+      type: 'tools',
+      name: 'Screwdriver',
+      fields: { category: 'hand', unit: 'set' },
+    });
+    assert.equal(matchesSearch(screwdriver, 'set'), true);
   });
 
   it('treats a blank query as a match', () => {
