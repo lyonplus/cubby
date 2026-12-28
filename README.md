@@ -42,7 +42,7 @@ Each item:
 | Field | Purpose |
 | --- | --- |
 | `id` | UUID / unique string |
-| `type` | `clothes`, `documents`, `electronics`, or `groceries` |
+| `type` | `clothes`, `documents`, `electronics`, `groceries`, `household`, or `tools` |
 | `name` | Required display name |
 | `location` | Free text; existing values are suggested |
 | `quantity` | Number, default `1` |
@@ -69,8 +69,10 @@ Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 - **Documents:** `docType`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`
 - **Electronics:** `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`
 - **Groceries:** `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`
+- **Household:** `category`, `brand`, `owner`, `expiryDate`, `unit`
+- **Tools:** `category`, `brand`, `model`, `serialNo`, `warrantyUntil`
 
-**Expiring soon / Expired** uses `expiryDate` (documents, groceries) or `warrantyUntil` (electronics) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
+**Expiring soon / Expired** uses `expiryDate` (documents, groceries, household) or `warrantyUntil` (electronics, tools) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 
 Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up.
 

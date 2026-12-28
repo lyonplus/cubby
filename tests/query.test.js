@@ -104,6 +104,15 @@ describe('filters', () => {
     const clothes = filterItems(inventory, { type: 'clothes' }, { today });
     assert.deepEqual(clothes.map((i) => i.id), ['c1']);
 
+    const extra = [
+      ...inventory,
+      item({ id: 'h1', type: 'household', name: 'Umbrella', fields: { category: 'personal' } }),
+      item({ id: 't1', type: 'tools', name: 'Screwdriver', fields: { category: 'hand' } }),
+    ];
+    assert.deepEqual(filterItems(extra, { type: 'household' }, { today }).map((i) => i.id), ['h1']);
+    assert.deepEqual(filterItems(extra, { type: 'tools' }, { today }).map((i) => i.id), ['t1']);
+    assert.deepEqual(filterItems(extra, { type: 'household', category: 'personal' }, { today }).map((i) => i.id), ['h1']);
+
     const pantry = filterItems(inventory, { location: 'Pantry' }, { today });
     assert.deepEqual(pantry.map((i) => i.id).sort(), ['g2', 'g3']);
   });
@@ -120,13 +129,29 @@ describe('filters', () => {
 });
 
 describe('expiring soon / expired detection', () => {
-  it('flags documents and groceries by expiryDate and electronics by warrantyUntil', () => {
+  it('flags documents, groceries, and household by expiryDate and electronics and tools by warrantyUntil', () => {
     assert.equal(expiryStatus(inventory[1], today), 'expiring'); // 2027-01-10 is within 30 days
     assert.equal(expiryStatus(inventory[2], today), 'expired');
     assert.equal(expiryStatus(inventory[3], today), 'ok');
     assert.equal(expiryStatus(inventory[4], today), 'expiring');
     assert.equal(expiryStatus(inventory[5], today), 'expiring');
     assert.equal(expiryStatus(inventory[0], today), null);
+
+    const soap = item({
+      id: 'h1',
+      type: 'household',
+      name: 'Hand soap',
+      fields: { category: 'bath', expiryDate: '2026-12-26' },
+    });
+    assert.equal(expiryStatus(soap, today), 'expiring');
+
+    const drill = item({
+      id: 't1',
+      type: 'tools',
+      name: 'Drill',
+      fields: { category: 'power', warrantyUntil: '2026-12-01' },
+    });
+    assert.equal(expiryStatus(drill, today), 'expired');
   });
 
   it('treats a date exactly 30 days out as expiring soon', () => {
@@ -170,7 +195,7 @@ describe('summary', () => {
   it('counts live items, types, expiring, and low stock', () => {
     const summary = summarizeItems(inventory, { today });
     assert.equal(summary.total, 8);
-    assert.deepEqual(summary.byType, { clothes: 1, documents: 2, electronics: 2, groceries: 3 });
+    assert.deepEqual(summary.byType, { clothes: 1, documents: 2, electronics: 2, groceries: 3, household: 0, tools: 0 });
     assert.equal(summary.expiringSoon, 4);
     assert.equal(summary.expired, 1);
     assert.equal(summary.lowStock, 1);

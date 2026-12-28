@@ -127,4 +127,31 @@ describe('CSV export', () => {
     assert.match(row, /"Milk, whole"/);
     assert.match(row, /fridge/);
   });
+
+  it('exports household and tools items with their type-specific fields', () => {
+    const umbrella = make('h1', 'Umbrella', '2026-12-01T00:00:00.000Z', {
+      type: 'household',
+      fields: { category: 'personal', brand: 'Muji', owner: 'Sam', unit: 'pcs' },
+    });
+    const drill = make('t1', 'Drill', '2026-12-01T00:00:00.000Z', {
+      type: 'tools',
+      fields: { category: 'power', brand: 'Makita', model: 'XFD131', serialNo: 'SN-22' },
+    });
+    const csv = serializeCsvExport([umbrella, drill]);
+    const [header, first, second] = csv.trim().split('\n');
+    assert.match(header, /category/);
+    assert.match(header, /warrantyUntil/);
+    assert.match(first, /household/);
+    assert.match(first, /Umbrella/);
+    assert.match(first, /personal/);
+    assert.match(second, /tools/);
+    assert.match(second, /Makita/);
+    assert.match(second, /SN-22/);
+
+    const json = serializeJsonExport([umbrella, drill], { exportedAt: '2026-12-24T00:00:00.000Z' });
+    const parsed = parseImportJson(json);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.items.find((i) => i.id === 'h1').type, 'household');
+    assert.equal(parsed.items.find((i) => i.id === 't1').fields.serialNo, 'SN-22');
+  });
 });

@@ -56,12 +56,16 @@ export function computeStats(items, { today = new Date() } = {}) {
   const clothesSeason = new Map();
   const groceryStorage = new Map();
   const electronicsBrand = new Map();
+  const householdCategory = new Map();
+  const toolsCategory = new Map();
   let documentsDigitalYes = 0;
   let documentsDigitalNo = 0;
   let documentsCount = 0;
   let clothesCount = 0;
   let groceriesCount = 0;
   let electronicsCount = 0;
+  let householdCount = 0;
+  let toolsCount = 0;
 
   let totalUnits = 0;
   let expiringOrExpired = 0;
@@ -122,6 +126,14 @@ export function computeStats(items, { today = new Date() } = {}) {
       electronicsCount += 1;
       const brand = fieldBucket(item, 'brand', '(No brand)');
       bump(electronicsBrand, brand.key, brand.label, qty);
+    } else if (item.type === 'household') {
+      householdCount += 1;
+      const category = fieldBucket(item, 'category', '(No category)');
+      bump(householdCategory, category.key, category.label, qty);
+    } else if (item.type === 'tools') {
+      toolsCount += 1;
+      const category = fieldBucket(item, 'category', '(No category)');
+      bump(toolsCategory, category.key, category.label, qty);
     }
   }
 
@@ -170,6 +182,24 @@ export function computeStats(items, { today = new Date() } = {}) {
       filterKey: 'brand',
       type: 'electronics',
       rows: sortedBuckets(electronicsBrand, { byCount: true }),
+    });
+  }
+  if (householdCount) {
+    typeSpecific.push({
+      id: 'household-category',
+      title: 'Household by category',
+      filterKey: 'category',
+      type: 'household',
+      rows: sortedBuckets(householdCategory, { byCount: true }),
+    });
+  }
+  if (toolsCount) {
+    typeSpecific.push({
+      id: 'tools-category',
+      title: 'Tools by category',
+      filterKey: 'category',
+      type: 'tools',
+      rows: sortedBuckets(toolsCategory, { byCount: true }),
     });
   }
 

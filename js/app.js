@@ -358,6 +358,10 @@ function extraFilterBits() {
   if (state.filters.season) bits.push(`season ${state.filters.season === NO_LOCATION ? '(none)' : optionLabel('clothes', 'season', state.filters.season) || state.filters.season}`);
   if (state.filters.storage) bits.push(`storage ${state.filters.storage === NO_LOCATION ? '(none)' : optionLabel('groceries', 'storage', state.filters.storage) || state.filters.storage}`);
   if (state.filters.brand) bits.push(`brand ${state.filters.brand === NO_LOCATION ? '(none)' : state.filters.brand}`);
+  if (state.filters.category) {
+    const typeForCategory = state.filters.type === 'household' || state.filters.type === 'tools' ? state.filters.type : 'household';
+    bits.push(`category ${state.filters.category === NO_LOCATION ? '(none)' : optionLabel(typeForCategory, 'category', state.filters.category) || state.filters.category}`);
+  }
   if (state.filters.digitalCopy === 'yes') bits.push('has digital copy');
   if (state.filters.digitalCopy === 'no') bits.push('no digital copy');
   return bits;
@@ -394,7 +398,7 @@ function itemMeta(item) {
   const bits = [];
   if (item.location) bits.push(item.location);
   const qty = item.quantity ?? 1;
-  const unit = item.type === 'groceries' && item.fields?.unit ? ` ${item.fields.unit}` : '';
+  const unit = (item.type === 'groceries' || item.type === 'household') && item.fields?.unit ? ` ${item.fields.unit}` : '';
   bits.push(`Qty ${qty}${unit}`);
   if (item.type === 'clothes') {
     if (item.fields?.category) bits.push(item.fields.category);
@@ -411,6 +415,16 @@ function itemMeta(item) {
   } else if (item.type === 'groceries') {
     if (item.fields?.storage) bits.push(optionLabel(item.type, 'storage', item.fields.storage));
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
+  } else if (item.type === 'household') {
+    if (item.fields?.category) bits.push(optionLabel(item.type, 'category', item.fields.category));
+    if (item.fields?.brand) bits.push(item.fields.brand);
+    if (item.fields?.owner) bits.push(item.fields.owner);
+    if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
+  } else if (item.type === 'tools') {
+    if (item.fields?.category) bits.push(optionLabel(item.type, 'category', item.fields.category));
+    if (item.fields?.brand) bits.push(item.fields.brand);
+    if (item.fields?.model) bits.push(item.fields.model);
+    if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
   }
   return bits.join(' · ');
 }
@@ -422,7 +436,7 @@ function renderList() {
 
   if (liveItems(state.items).length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'Nothing stored yet';
-    els['empty-state'].querySelector('p').textContent = 'Add clothes, documents, electronics, or groceries to start your home inventory.';
+    els['empty-state'].querySelector('p').textContent = 'Add clothes, documents, electronics, groceries, household items, or tools to start your home inventory.';
     els['btn-add-empty'].hidden = false;
   } else if (visible.length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'No matching items';

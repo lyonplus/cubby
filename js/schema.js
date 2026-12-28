@@ -1,6 +1,6 @@
 /** Data-driven item type registry for Cubby v1. */
 
-export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries'];
+export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools'];
 
 export const BASE_FIELDS = [
   { key: 'name', label: 'Name', kind: 'text', required: true, autocomplete: 'off' },
@@ -88,6 +88,51 @@ export const TYPE_SCHEMAS = {
       { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, g, kg, pack, bottle' },
       { key: 'openedDate', label: 'Opened date', kind: 'date' },
       { key: 'restockAt', label: 'Restock at', kind: 'number', min: 0, step: 'any', optional: true },
+    ],
+  },
+  household: {
+    id: 'household',
+    label: 'Household',
+    fields: [
+      {
+        key: 'category',
+        label: 'Category',
+        kind: 'select',
+        options: [
+          { value: 'kitchen', label: 'Kitchen' },
+          { value: 'bath', label: 'Bath' },
+          { value: 'cleaning', label: 'Cleaning' },
+          { value: 'stationery', label: 'Stationery' },
+          { value: 'personal', label: 'Personal' },
+          { value: 'other', label: 'Other' },
+        ],
+      },
+      { key: 'brand', label: 'Brand', kind: 'text' },
+      { key: 'owner', label: 'Owner', kind: 'text' },
+      { key: 'expiryDate', label: 'Expiry date', kind: 'date' },
+      { key: 'unit', label: 'Unit', kind: 'text', placeholder: 'pcs, pack, bottle, box' },
+    ],
+  },
+  tools: {
+    id: 'tools',
+    label: 'Tools',
+    fields: [
+      {
+        key: 'category',
+        label: 'Category',
+        kind: 'select',
+        options: [
+          { value: 'hand', label: 'Hand' },
+          { value: 'power', label: 'Power' },
+          { value: 'measuring', label: 'Measuring' },
+          { value: 'hardware', label: 'Hardware' },
+          { value: 'other', label: 'Other' },
+        ],
+      },
+      { key: 'brand', label: 'Brand', kind: 'text' },
+      { key: 'model', label: 'Model', kind: 'text' },
+      { key: 'serialNo', label: 'Serial no.', kind: 'text' },
+      { key: 'warrantyUntil', label: 'Warranty until', kind: 'date' },
     ],
   },
 };

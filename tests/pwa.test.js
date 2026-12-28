@@ -55,6 +55,8 @@ describe('manifest, HTML, and service worker consistency', () => {
     assert.match(html, /data-tab="new"/);
     assert.match(html, /data-tab="items"/);
     assert.match(html, /data-tab="stats"/);
+    assert.match(html, /option value="household"/);
+    assert.match(html, /option value="tools"/);
     assert.match(html, /\+ Add item/);
     assert.match(html, /Duplicate last/);
     assert.match(html, /Editing item/);

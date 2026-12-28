@@ -154,8 +154,8 @@ export function parseDateOnly(value) {
 
 export function expiryDateFor(item) {
   if (!item?.fields) return null;
-  if (item.type === 'documents' || item.type === 'groceries') return item.fields.expiryDate || null;
-  if (item.type === 'electronics') return item.fields.warrantyUntil || null;
+  if (item.type === 'documents' || item.type === 'groceries' || item.type === 'household') return item.fields.expiryDate || null;
+  if (item.type === 'electronics' || item.type === 'tools') return item.fields.warrantyUntil || null;
   return null;
 }
 
@@ -193,6 +193,7 @@ export function isLowStock(item) {
 export const UNIQUE_FIELD_KEYS = {
   documents: ['referenceNo'],
   electronics: ['serialNo'],
+  tools: ['serialNo'],
 };
 
 export function uniqueFieldKeys(type) {

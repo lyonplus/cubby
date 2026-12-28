@@ -102,6 +102,8 @@ describe('statistics calculations', () => {
         ['documents', 2, 2],
         ['electronics', 2, 2],
         ['groceries', 2, 5],
+        ['household', 0, 0],
+        ['tools', 0, 0],
       ],
     );
 
@@ -165,5 +167,81 @@ describe('stats jump filters', () => {
     assert.deepEqual(filterItems(inventory, { type: 'groceries', storage: 'fridge' }, { today }).map((entry) => entry.id), ['g1']);
     assert.deepEqual(filterItems(inventory, { type: 'documents', digitalCopy: 'yes' }, { today }).map((entry) => entry.id), ['d1']);
     assert.deepEqual(filterItems(inventory, { type: 'electronics', brand: 'Sony' }, { today }).map((entry) => entry.id), ['e1']);
+  });
+});
+
+describe('household and tools statistics', () => {
+  it('counts the new types and builds category breakdowns', () => {
+    const extra = [
+      ...inventory,
+      item({
+        id: 'h1',
+        type: 'household',
+        name: 'Umbrella',
+        location: 'Hall closet',
+        quantity: 1,
+        fields: { category: 'personal', brand: 'Muji', owner: 'Sam' },
+      }),
+      item({
+        id: 'h2',
+        type: 'household',
+        name: 'Hand soap',
+        location: 'Bath',
+        quantity: 2,
+        fields: { category: 'bath', expiryDate: '2027-06-01', unit: 'bottle' },
+      }),
+      item({
+        id: 't1',
+        type: 'tools',
+        name: 'Screwdriver',
+        location: 'Garage',
+        fields: { category: 'hand', brand: 'Wiha' },
+      }),
+      item({
+        id: 't2',
+        type: 'tools',
+        name: 'Drill',
+        location: 'Garage',
+        fields: { category: 'power', brand: 'Makita', warrantyUntil: '2028-01-01' },
+      }),
+    ];
+    const stats = computeStats(extra, { today });
+    assert.equal(stats.totalItems, 12);
+    assert.deepEqual(
+      stats.byType.map((row) => [row.key, row.count, row.quantity]),
+      [
+        ['clothes', 2, 3],
+        ['documents', 2, 2],
+        ['electronics', 2, 2],
+        ['groceries', 2, 5],
+        ['household', 2, 3],
+        ['tools', 2, 2],
+      ],
+    );
+
+    const ids = stats.typeSpecific.map((group) => group.id);
+    assert.deepEqual(ids, [
+      'clothes-owner',
+      'clothes-season',
+      'groceries-storage',
+      'documents-digital',
+      'electronics-brand',
+      'household-category',
+      'tools-category',
+    ]);
+
+    const household = stats.typeSpecific.find((group) => group.id === 'household-category');
+    assert.deepEqual(household.rows.map((row) => row.label).sort(), ['Bath', 'Personal']);
+    const tools = stats.typeSpecific.find((group) => group.id === 'tools-category');
+    assert.deepEqual(tools.rows.map((row) => row.label).sort(), ['Hand', 'Power']);
+
+    const text = statsSummaryText(stats, { generatedAt: new Date('2026-12-24T15:00:00.000Z') });
+    assert.match(text, /Household: 2 items, 3 units/);
+    assert.match(text, /Tools: 2 items, 2 units/);
+    assert.match(text, /Household by category:/);
+    assert.match(text, /Tools by category:/);
+
+    assert.deepEqual(filterItems(extra, { type: 'household', category: 'bath' }, { today }).map((entry) => entry.id), ['h2']);
+    assert.deepEqual(filterItems(extra, { type: 'tools', category: 'power' }, { today }).map((entry) => entry.id), ['t2']);
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "Cubby",
   "short_name": "Cubby",
-  "description": "Offline-first home inventory for clothes, documents, electronics, and groceries.",
+  "description": "Offline-first home inventory for clothes, documents, electronics, groceries, household items, and tools.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
