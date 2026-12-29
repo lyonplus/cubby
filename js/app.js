@@ -459,6 +459,7 @@ function fillForm(item) {
 function showFormErrors(errors) {
   els['form-errors'].hidden = false;
   els['form-errors'].textContent = errors.map((e) => e.message).join(' ');
+  els['form-errors'].scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function setFormNote(message) {
