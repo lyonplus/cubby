@@ -10,14 +10,15 @@ import {
   detailTypeFields,
   emptyFields,
   formatQuantityLabel,
-  genericSubtypeLabel,
   getTypeSchema,
   normalizeItemInput,
   normalizeTypeFields,
   optionLabel,
   subtypeField,
   subtypesForType,
+  typePickerFallbackChoice,
   typePickerGroups,
+  unspecifiedSubtypeLabel,
   typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
@@ -111,8 +112,12 @@ describe('type schema registry', () => {
     assert.equal(TYPE_SCHEMAS.documents.fields[0].key, 'subtype');
     assert.equal(detailTypeFields('clothes').some((field) => field.key === 'subtype'), false);
     assert.equal(detailTypeFields('documents').some((field) => field.key === 'subtype'), false);
-    assert.equal(genericSubtypeLabel('clothes'), 'Clothes (other)');
+    assert.equal(unspecifiedSubtypeLabel('clothes'), 'Clothes (unspecified)');
     assert.equal(typePickerGroups().find((group) => group.type === 'clothes').choices.some((choice) => choice.label === 'Socks'), true);
+    assert.equal(typePickerGroups().find((group) => group.type === 'clothes').choices.some((choice) => /other|unspecified/i.test(choice.label) && choice.label !== 'Other'), false);
+    assert.equal(typePickerFallbackChoice('clothes', '').label, 'Clothes (unspecified)');
+    assert.equal(typePickerFallbackChoice('clothes', 'parka').label, 'parka');
+    assert.equal(typePickerFallbackChoice('clothes', 'socks'), null);
   });
 
   it('defines electronics fields', () => {

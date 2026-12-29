@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  genericSubtypeLabel,
   isKnownSubtype,
   typePickerChoiceMatches,
+  typePickerFallbackChoice,
   typePickerGroups,
+  unspecifiedSubtypeLabel,
 } from '../js/schema.js';
 import { duplicateDraft } from '../js/items.js';
 import { createItem } from '../js/items.js';
@@ -46,35 +47,39 @@ describe('direct subtype picker', () => {
       'Activewear',
       'Accessories',
       'Other',
-      'Clothes (other)',
     ]);
     assert.equal(clothes.choices.find((choice) => choice.label === 'Socks').subtype, 'socks');
-    assert.equal(clothes.choices.at(-1).generic, true);
-    assert.equal(clothes.choices.at(-1).subtype, '');
+    assert.equal(clothes.choices.some((choice) => choice.fallback), false);
 
     const documents = groups.find((group) => group.type === 'documents');
     assert.equal(documents.choices[0].label, 'ID');
-    assert.equal(documents.choices.at(-1).label, 'Documents (other)');
+    assert.equal(documents.choices.at(-1).label, 'Other');
+    assert.equal(documents.choices.some((choice) => /unspecified|\(other\)/i.test(choice.label)), false);
 
     const electronics = groups.find((group) => group.type === 'electronics');
     assert.equal(electronics.grouped, false);
     assert.deepEqual(electronics.choices, [
-      { type: 'electronics', subtype: '', label: 'Electronics', generic: false },
+      { type: 'electronics', subtype: '', label: 'Electronics', fallback: false },
     ]);
   });
 
-  it('matches generic and known subtype choices without treating legacy values as generic', () => {
-    const clothesOther = typePickerGroups()
-      .find((group) => group.type === 'clothes')
-      .choices.find((choice) => choice.generic);
+  it('offers a temporary fallback only for blank or unknown legacy subtypes', () => {
     const socks = typePickerGroups()
       .find((group) => group.type === 'clothes')
       .choices.find((choice) => choice.subtype === 'socks');
 
-    assert.equal(genericSubtypeLabel('clothes'), 'Clothes (other)');
-    assert.equal(genericSubtypeLabel('documents'), 'Documents (other)');
-    assert.equal(typePickerChoiceMatches(clothesOther, 'clothes', ''), true);
-    assert.equal(typePickerChoiceMatches(clothesOther, 'clothes', 'parka'), false);
+    assert.equal(unspecifiedSubtypeLabel('clothes'), 'Clothes (unspecified)');
+    assert.equal(unspecifiedSubtypeLabel('documents'), 'Documents (unspecified)');
+    assert.deepEqual(typePickerFallbackChoice('clothes', ''), {
+      type: 'clothes',
+      subtype: '',
+      label: 'Clothes (unspecified)',
+      fallback: true,
+    });
+    assert.equal(typePickerFallbackChoice('clothes', 'parka').label, 'parka');
+    assert.equal(typePickerFallbackChoice('clothes', 'socks'), null);
+    assert.equal(typePickerFallbackChoice('electronics', ''), null);
+    assert.equal(typePickerChoiceMatches(typePickerFallbackChoice('clothes', ''), 'clothes', ''), true);
     assert.equal(typePickerChoiceMatches(socks, 'clothes', 'socks'), true);
     assert.equal(typePickerChoiceMatches(socks, 'clothes', ''), false);
     assert.equal(isKnownSubtype('clothes', 'socks'), true);
@@ -91,6 +96,11 @@ describe('direct subtype picker', () => {
     assert.equal(socksDraft.type, 'clothes');
     assert.equal(socksDraft.fields.subtype, 'socks');
     assert.equal(socksDraft.fields.size, 'M');
+
+    const blank = createItem({ type: 'clothes', name: 'Old jacket' }, { id: 'c-blank' });
+    const blankDraft = duplicateDraft(blank);
+    assert.equal(blankDraft.fields.subtype, '');
+    assert.equal(typePickerFallbackChoice(blankDraft.type, blankDraft.fields.subtype).label, 'Clothes (unspecified)');
 
     const passport = createItem(
       { type: 'documents', name: 'Passport', fields: { subtype: 'id', docType: 'id', referenceNo: 'P-1' } },
@@ -113,10 +123,13 @@ describe('subtype form, filter, and stats UI', () => {
     assert.match(schema, /export function typePickerGroups\(/);
     assert.match(app, /function typePickerControl\(/);
     assert.match(app, /id = 'type-picker'/);
-    assert.match(app, /Clothes \(other\)|genericSubtypeLabel/);
+    assert.match(app, /rememberTypePickerFallback/);
+    assert.match(app, /typePickerFallbackChoice/);
     assert.match(app, /dataset\.subtype/);
     assert.match(app, /applyTypeChoice/);
-    assert.match(app, /ensureLegacySubtypeChoice/);
+    assert.match(app, /setTypePicker\(item\?\.type \|\| ''/);
+    assert.equal(app.includes('Clothes (other)'), false);
+    assert.equal(app.includes('genericSubtypeLabel'), false);
     assert.match(css, /\.type-group\[open\] > summary\.type-group-title::after \{ content: none; \}/);
     assert.equal(app.includes("textContent = 'None'"), false);
     assert.equal(app.includes('id="filter-subtype"'), false);
@@ -135,7 +148,9 @@ describe('subtype form, filter, and stats UI', () => {
     assert.match(app, /function encodeTypeFilter\(/);
     assert.match(app, /optgroup/);
     assert.match(app, /All \$\{group\.label\.toLowerCase\(\)\}/);
-    assert.match(app, /genericSubtypeLabel\(group\.type\)/);
+    assert.match(app, /textContent = 'Unspecified'/);
+    assert.match(app, /hasBlankSubtype\(state\.items, group\.type\)/);
+    assert.equal(app.includes('genericSubtypeLabel'), false);
   });
 
   it('jumps from a subtype stats breakdown to filtered items', () => {

@@ -68,10 +68,10 @@ export function subtypeField(type) {
   };
 }
 
-/** Generic form/filter choice for clothes or documents with no subtype. */
-export function genericSubtypeLabel(type) {
+/** Temporary edit/duplicate fallback for clothes or documents with no subtype. */
+export function unspecifiedSubtypeLabel(type) {
   const label = getTypeSchema(type)?.label || titleCase(type);
-  return `${label} (other)`;
+  return `${label} (unspecified)`;
 }
 
 export function isKnownSubtype(type, subtype) {
@@ -82,8 +82,8 @@ export function isKnownSubtype(type, subtype) {
 
 /**
  * Combined type/subtype choices for the New/Edit picker and Items filter.
- * Types with subtypes list those subtypes plus a generic "(other)" choice.
- * Types without subtypes appear as a single choice.
+ * Types with subtypes list those subtypes only. Types without subtypes
+ * appear as a single choice.
  */
 export function typePickerGroups() {
   return ITEM_TYPES.map((type) => {
@@ -93,33 +93,38 @@ export function typePickerGroups() {
         type,
         label: schema.label,
         grouped: false,
-        choices: [{ type, subtype: '', label: schema.label, generic: false }],
+        choices: [{ type, subtype: '', label: schema.label, fallback: false }],
       };
     }
     return {
       type,
       label: schema.label,
       grouped: true,
-      choices: [
-        ...subtypesForType(type).map((option) => ({
-          type,
-          subtype: option.value,
-          label: option.label,
-          hint: option.hint,
-          generic: false,
-        })),
-        { type, subtype: '', label: genericSubtypeLabel(type), generic: true },
-      ],
+      choices: subtypesForType(type).map((option) => ({
+        type,
+        subtype: option.value,
+        label: option.label,
+        hint: option.hint,
+        fallback: false,
+      })),
     };
   });
+}
+
+export function typePickerFallbackChoice(type, subtype) {
+  if (!typeUsesSubtype(type)) return null;
+  const current = String(subtype || '').trim();
+  if (!current) {
+    return { type, subtype: '', label: unspecifiedSubtypeLabel(type), fallback: true };
+  }
+  if (isKnownSubtype(type, current)) return null;
+  return { type, subtype: current, label: current, fallback: true };
 }
 
 export function typePickerChoiceMatches(choice, type, subtype) {
   if (!choice || choice.type !== type) return false;
   if (!typeUsesSubtype(type)) return true;
-  const current = String(subtype || '').trim();
-  if (choice.generic) return current === '';
-  return choice.subtype === current;
+  return choice.subtype === String(subtype || '').trim();
 }
 
 export const BASE_FIELDS = [
