@@ -323,17 +323,7 @@ function applyTypeChoice(type, subtype) {
   const previousType = String(form.elements.type?.value || '');
   const previousSubtype = String(form.elements.subtype?.value || '');
   const nextType = ITEM_TYPES.includes(type) ? type : previousType || 'clothes';
-  let nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
-  if (
-    typeUsesSubtype(nextType)
-    && nextSubtype === ''
-    && previousType === nextType
-    && previousSubtype
-    && !isKnownSubtype(nextType, previousSubtype)
-  ) {
-    // Keep an unknown legacy subtype when the generic "(other)" choice is used.
-    nextSubtype = previousSubtype;
-  }
+  const nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
   const typeChanged = nextType !== previousType;
   setTypePicker(nextType, nextSubtype, { expand: true });
   if (typeChanged) {

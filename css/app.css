@@ -878,7 +878,8 @@ table.stats tr.tap:active { background: #efe6d8; }
     padding: 2px 0 6px;
     pointer-events: none;
   }
-  .type-group > summary.type-group-title::after { content: none; }
+  .type-group > summary.type-group-title::after,
+  .type-group[open] > summary.type-group-title::after { content: none; }
   .type-group-plain .type-group-title { padding: 2px 0 6px; }
 
   .item-list { grid-template-columns: 1fr 1fr; }

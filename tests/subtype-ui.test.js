@@ -117,6 +117,7 @@ describe('subtype form, filter, and stats UI', () => {
     assert.match(app, /dataset\.subtype/);
     assert.match(app, /applyTypeChoice/);
     assert.match(app, /ensureLegacySubtypeChoice/);
+    assert.match(css, /\.type-group\[open\] > summary\.type-group-title::after \{ content: none; \}/);
     assert.equal(app.includes("textContent = 'None'"), false);
     assert.equal(app.includes('id="filter-subtype"'), false);
     assert.match(css, /\.type-picker/);
