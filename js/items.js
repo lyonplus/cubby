@@ -1,4 +1,4 @@
-import { isItemType, normalizeItemInput, validateItemInput } from './schema.js';
+import { effectiveSubtype, isItemType, normalizeItemInput, validateItemInput } from './schema.js';
 
 export const EXPIRING_SOON_DAYS = 30;
 
@@ -217,6 +217,8 @@ export function mostRecentLiveItem(items) {
 export function duplicateDraft(item) {
   if (!item) return null;
   const fields = { ...(item.fields || {}) };
+  const derived = effectiveSubtype(item);
+  if (derived && !String(fields.subtype || '').trim()) fields.subtype = derived;
   const clearedUniqueFields = [];
   for (const key of uniqueFieldKeys(item.type)) {
     if (fields[key] != null && String(fields[key]).trim() !== '') {

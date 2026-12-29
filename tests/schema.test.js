@@ -40,7 +40,9 @@ describe('type schema registry', () => {
 
   it('defines clothes fields', () => {
     const keys = TYPE_SCHEMAS.clothes.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['subtype', 'owner', 'category', 'season', 'size', 'color', 'brand']);
+    assert.deepEqual(keys, ['subtype', 'owner', 'season', 'size', 'color', 'brand', 'category']);
+    assert.equal(TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'category').retired, true);
+    assert.equal(detailTypeFields('clothes').some((field) => field.key === 'category'), false);
     const season = TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'season');
     assert.deepEqual(season.options.map((o) => o.value), ['all-season', 'summer', 'winter', 'spring-fall']);
     const subtype = TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'subtype');
@@ -70,7 +72,9 @@ describe('type schema registry', () => {
 
   it('defines documents fields', () => {
     const keys = TYPE_SCHEMAS.documents.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['subtype', 'docType', 'holder', 'issueDate', 'expiryDate', 'referenceNo', 'hasDigitalCopy']);
+    assert.deepEqual(keys, ['subtype', 'holder', 'issueDate', 'expiryDate', 'referenceNo', 'hasDigitalCopy', 'docType']);
+    assert.equal(TYPE_SCHEMAS.documents.fields.find((f) => f.key === 'docType').retired, true);
+    assert.equal(detailTypeFields('documents').some((field) => field.key === 'docType'), false);
     const docType = TYPE_SCHEMAS.documents.fields.find((f) => f.key === 'docType');
     assert.deepEqual(docType.options.map((o) => o.value), ['id', 'tax', 'receipt', 'warranty', 'medical', 'manual', 'other']);
     assert.equal(optionLabel('documents', 'docType', 'id'), 'ID');
@@ -101,10 +105,10 @@ describe('type schema registry', () => {
   });
 
   it('registers subtypes as a per-type config', () => {
-    assert.deepEqual(Object.keys(TYPE_SUBTYPES), ['clothes', 'documents']);
+    assert.deepEqual(Object.keys(TYPE_SUBTYPES), ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools']);
     assert.equal(typeUsesSubtype('clothes'), true);
     assert.equal(typeUsesSubtype('documents'), true);
-    assert.equal(typeUsesSubtype('electronics'), false);
+    assert.equal(typeUsesSubtype('electronics'), true);
     assert.deepEqual(subtypesForType('clothes'), CLOTHES_SUBTYPES);
     assert.deepEqual(subtypesForType('documents'), DOCUMENTS_SUBTYPES);
     assert.deepEqual(subtypeField('documents').options, DOCUMENTS_SUBTYPES);
@@ -122,30 +126,78 @@ describe('type schema registry', () => {
 
   it('defines electronics fields', () => {
     const keys = TYPE_SCHEMAS.electronics.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['brand', 'model', 'serialNo', 'purchaseDate', 'warrantyUntil', 'accessories']);
+    assert.deepEqual(keys, ['subtype', 'brand', 'model', 'serialNo', 'purchaseDate', 'warrantyUntil', 'accessories']);
+    assert.deepEqual(TYPE_SCHEMAS.electronics.fields[0].options.map((o) => o.label), [
+      'Phone',
+      'Tablet / watch',
+      'Computer',
+      'Monitor / TV',
+      'Peripherals',
+      'Audio',
+      'Camera',
+      'Networking',
+      'Cables / chargers',
+      'Storage',
+      'Appliance',
+      'Other',
+    ]);
   });
 
   it('defines groceries fields', () => {
     const keys = TYPE_SCHEMAS.groceries.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['expiryDate', 'storage', 'unit', 'openedDate', 'restockAt']);
+    assert.deepEqual(keys, ['subtype', 'expiryDate', 'storage', 'unit', 'openedDate', 'restockAt']);
+    assert.deepEqual(TYPE_SCHEMAS.groceries.fields[0].options.map((o) => o.label), [
+      'Produce',
+      'Meat / seafood',
+      'Dairy / eggs',
+      'Grains / noodles',
+      'Canned / dry goods',
+      'Snacks',
+      'Drinks',
+      'Condiments / spices',
+      'Frozen',
+      'Other',
+    ]);
     const storage = TYPE_SCHEMAS.groceries.fields.find((f) => f.key === 'storage');
     assert.deepEqual(storage.options.map((o) => o.value), ['pantry', 'fridge', 'freezer']);
   });
 
   it('defines household fields', () => {
     const keys = TYPE_SCHEMAS.household.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['category', 'brand', 'owner', 'expiryDate', 'unit']);
-    const category = TYPE_SCHEMAS.household.fields.find((f) => f.key === 'category');
-    assert.deepEqual(category.options.map((o) => o.value), ['kitchen', 'bath', 'cleaning', 'stationery', 'personal', 'other']);
-    assert.equal(optionLabel('household', 'category', 'bath'), 'Bath');
+    assert.deepEqual(keys, ['subtype', 'brand', 'owner', 'expiryDate', 'unit', 'category']);
+    assert.equal(TYPE_SCHEMAS.household.fields.find((f) => f.key === 'category').retired, true);
+    assert.equal(detailTypeFields('household').some((field) => field.key === 'category'), false);
+    assert.deepEqual(TYPE_SCHEMAS.household.fields[0].options.map((o) => o.label), [
+      'Kitchen',
+      'Bath',
+      'Cleaning',
+      'Personal care',
+      'Paper goods',
+      'Bedding / towels',
+      'Medicine / first aid',
+      'Stationery',
+      'Other',
+    ]);
+    assert.equal(optionLabel('household', 'subtype', 'personal-care'), 'Personal care');
   });
 
   it('defines tools fields', () => {
     const keys = TYPE_SCHEMAS.tools.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['category', 'brand', 'model', 'serialNo', 'warrantyUntil', 'unit']);
-    const category = TYPE_SCHEMAS.tools.fields.find((f) => f.key === 'category');
-    assert.deepEqual(category.options.map((o) => o.value), ['hand', 'power', 'measuring', 'hardware', 'other']);
-    assert.equal(optionLabel('tools', 'category', 'power'), 'Power');
+    assert.deepEqual(keys, ['subtype', 'brand', 'model', 'serialNo', 'warrantyUntil', 'unit', 'category']);
+    assert.equal(TYPE_SCHEMAS.tools.fields.find((f) => f.key === 'category').retired, true);
+    assert.equal(detailTypeFields('tools').some((field) => field.key === 'category'), false);
+    assert.deepEqual(TYPE_SCHEMAS.tools.fields[0].options.map((o) => o.label), [
+      'Hand tools',
+      'Power tools',
+      'Measuring',
+      'Electrical',
+      'Plumbing',
+      'Fasteners / hardware',
+      'Garden / outdoor',
+      'Safety',
+      'Other',
+    ]);
+    assert.equal(optionLabel('tools', 'subtype', 'power-tools'), 'Power tools');
   });
 
   it('supports unit on groceries, household, and tools only', () => {
@@ -348,11 +400,12 @@ describe('field normalization and validation', () => {
       extra: 'drop-me',
     });
     assert.deepEqual(household, {
-      category: 'bath',
+      subtype: '',
       brand: 'Muji',
       owner: 'Sam',
       expiryDate: '2027-03-01',
       unit: 'bottle',
+      category: 'bath',
     });
 
     const tools = normalizeTypeFields('tools', {
@@ -383,19 +436,21 @@ describe('field normalization and validation', () => {
     });
     assert.equal(toolsItem.ok, true);
 
-    const badHousehold = validateItemInput({
+    const leftoverHousehold = validateItemInput({
       type: 'household',
       name: 'Soap',
       fields: { category: 'garage' },
     });
-    assert.equal(badHousehold.ok, false);
+    assert.equal(leftoverHousehold.ok, true);
+    assert.equal(leftoverHousehold.value.fields.category, 'garage');
 
-    const badTools = validateItemInput({
+    const leftoverTools = validateItemInput({
       type: 'tools',
       name: 'Drill',
       fields: { category: 'garden' },
     });
-    assert.equal(badTools.ok, false);
+    assert.equal(leftoverTools.ok, true);
+    assert.equal(leftoverTools.value.fields.category, 'garden');
   });
 
   it('rejects negative quantity', () => {

@@ -3,8 +3,14 @@ import {
   ITEM_TYPES,
   TYPE_SCHEMAS,
   detailTypeFields,
+  effectiveSubtype,
   formatQuantityLabel,
   optionLabel,
+  recentSubtypeChoices,
+  retiredFieldKeys,
+  searchSubtypeChoices,
+  selectedSubtypeLabel,
+  storedSubtype,
   subtypesForType,
   typeFields,
   typePickerChoiceMatches,
@@ -13,6 +19,7 @@ import {
   typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
+  unmappedLegacyLabel,
   validateItemInput,
 } from './schema.js';
 import {
@@ -67,6 +74,10 @@ const state = {
   highlightId: null,
   sync: null,
   typePickerFallback: null,
+  typePickerOpen: true,
+  typePickerQuery: '',
+  typePickerActiveIndex: 0,
+  formRetiredFields: {},
 };
 
 const els = {};
@@ -245,38 +256,31 @@ function syncUnitField(type, value = '') {
   }
 }
 
-function typeChoiceButton(choice) {
+function typeChoiceButton(choice, { showGroup = false } = {}) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'chip-pick';
   button.dataset.type = choice.type;
   button.dataset.subtype = choice.subtype ?? '';
   button.dataset.fallback = choice.fallback ? 'true' : 'false';
-  button.textContent = choice.label;
+  button.textContent = showGroup && choice.groupLabel
+    ? `${choice.groupLabel} · ${choice.label}`
+    : choice.label;
   if (choice.hint) button.title = choice.hint;
   button.setAttribute('aria-pressed', 'false');
   return button;
 }
 
-function typePickerIsWide() {
-  return window.matchMedia('(min-width: 720px)').matches;
-}
-
-function syncTypePickerOpen(type) {
-  const picker = document.getElementById('type-picker');
-  if (!picker) return;
-  const wide = typePickerIsWide();
-  for (const group of picker.querySelectorAll('details.type-group')) {
-    if (wide) group.open = true;
-    else if (type) group.open = group.dataset.type === type;
-    else group.open = group.dataset.type === 'clothes';
-  }
+function currentPickerChoice() {
+  const form = els['item-form'];
+  return {
+    type: String(form?.elements?.type?.value || ''),
+    subtype: String(form?.elements?.subtype?.value || '').trim(),
+  };
 }
 
 function syncTypePickerPressed() {
-  const form = els['item-form'];
-  const type = String(form?.elements?.type?.value || '');
-  const subtype = String(form?.elements?.subtype?.value || '').trim();
+  const { type, subtype } = currentPickerChoice();
   const picker = document.getElementById('type-picker');
   if (!picker) return;
   for (const button of picker.querySelectorAll('.chip-pick')) {
@@ -303,31 +307,172 @@ function syncTypePickerFallbackChip() {
 }
 
 function rememberTypePickerFallback(item) {
-  state.typePickerFallback = item?.type ? typePickerFallbackChoice(item.type, item?.fields?.subtype) : null;
+  if (!item?.type) {
+    state.typePickerFallback = null;
+    return;
+  }
+  const stored = storedSubtype(item);
+  if (stored) {
+    state.typePickerFallback = typePickerFallbackChoice(item.type, stored);
+    return;
+  }
+  const derived = effectiveSubtype(item);
+  state.typePickerFallback = derived ? null : typePickerFallbackChoice(item.type, '');
 }
 
-function setTypePicker(type, subtype = '', { expand = true } = {}) {
+function rememberRetiredFields(item) {
+  const type = item?.type;
+  const next = {};
+  if (type) {
+    for (const key of retiredFieldKeys(type)) {
+      const value = item?.fields?.[key];
+      if (value != null && String(value).trim() !== '') next[key] = value;
+    }
+  }
+  state.formRetiredFields = next;
+}
+
+function formPickerSubtype(item) {
+  if (!item?.type) return '';
+  const stored = storedSubtype(item);
+  if (stored) return stored;
+  return effectiveSubtype(item);
+}
+
+function syncLegacyNote() {
+  const note = document.getElementById('legacy-field-note');
+  if (!note) return;
   const form = els['item-form'];
+  const type = String(form?.elements?.type?.value || '');
+  const leftover = unmappedLegacyLabel({ type, fields: { ...(state.formRetiredFields || {}), subtype: form?.elements?.subtype?.value || '' } });
+  if (!leftover) {
+    note.hidden = true;
+    note.textContent = '';
+    return;
+  }
+  note.hidden = false;
+  note.textContent = `Previous value kept: ${leftover}`;
+}
+
+function renderTypePickerRecents() {
+  const host = document.getElementById('type-picker-recents');
+  if (!host) return;
+  const recents = recentSubtypeChoices(state.items, { limit: 6 });
+  host.replaceChildren();
+  host.hidden = recents.length === 0;
+  if (!recents.length) return;
+  const label = document.createElement('p');
+  label.className = 'type-picker-kicker';
+  label.textContent = 'Recent';
+  const chips = document.createElement('div');
+  chips.className = 'chip-picker';
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Recently used subtypes');
+  for (const choice of recents) chips.append(typeChoiceButton(choice, { showGroup: true }));
+  host.append(label, chips);
+}
+
+function renderTypePickerResults() {
+  const host = document.getElementById('type-picker-results');
+  const groups = document.getElementById('type-picker-groups');
+  const recents = document.getElementById('type-picker-recents');
+  if (!host) return;
+  const query = String(state.typePickerQuery || '').trim();
+  const searching = query.length > 0;
+  host.hidden = !searching;
+  if (groups) groups.hidden = searching;
+  if (recents && searching) recents.hidden = true;
+  else if (recents && !searching) recents.hidden = recents.childElementCount === 0;
+  if (!searching) {
+    host.replaceChildren();
+    return;
+  }
+  const matches = searchSubtypeChoices(query);
+  host.replaceChildren();
+  host.setAttribute('role', 'listbox');
+  host.setAttribute('aria-label', 'Matching subtypes');
+  if (!matches.length) {
+    const empty = document.createElement('p');
+    empty.className = 'form-note';
+    empty.textContent = 'No matching subtypes.';
+    host.append(empty);
+    return;
+  }
+  matches.forEach((choice, index) => {
+    const button = typeChoiceButton(choice, { showGroup: true });
+    button.id = `type-picker-option-${index}`;
+    button.setAttribute('role', 'option');
+    if (index === state.typePickerActiveIndex) button.classList.add('is-active');
+    host.append(button);
+  });
+}
+
+function syncTypePickerChrome() {
+  const picker = document.getElementById('type-picker');
+  const selected = document.getElementById('type-picker-selected');
+  const browse = document.getElementById('type-picker-browse');
+  if (!picker || !selected || !browse) return;
+  const { type, subtype } = currentPickerChoice();
+  const hasPick = Boolean(type);
+  const collapsed = hasPick && !state.typePickerOpen;
+  selected.hidden = !collapsed;
+  browse.hidden = collapsed;
+  const label = selected.querySelector('[data-selected-label]');
+  if (label) label.textContent = hasPick ? selectedSubtypeLabel(type, subtype) : '';
+  const leftover = document.getElementById('legacy-field-note');
+  if (collapsed && leftover && !leftover.hidden) selected.append(leftover);
+  else if (!collapsed && leftover) browse.append(leftover);
+  syncTypePickerFallbackChip();
+  syncTypePickerPressed();
+  if (!collapsed) {
+    renderTypePickerRecents();
+    renderTypePickerResults();
+    syncTypePickerPressed();
+  }
+}
+
+function setTypePicker(type, subtype = '', { open = null } = {}) {
+  const form = els['item-form'];
+  if (!form) return;
   const nextType = ITEM_TYPES.includes(type) ? type : '';
   const nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
   if (form.elements.type) form.elements.type.value = nextType;
   if (form.elements.subtype) form.elements.subtype.value = nextSubtype;
-  syncTypePickerFallbackChip();
-  syncTypePickerPressed();
-  if (expand) syncTypePickerOpen(nextType);
+  if (open == null) state.typePickerOpen = !nextType;
+  else state.typePickerOpen = open;
+  if (!state.typePickerOpen) {
+    state.typePickerQuery = '';
+    const search = document.getElementById('type-picker-search');
+    if (search) search.value = '';
+  }
+  syncLegacyNote();
+  syncTypePickerChrome();
 }
 
 function applyTypeChoice(type, subtype) {
   const form = els['item-form'];
+  if (!form) return;
   const previousType = String(form.elements.type?.value || '');
   const nextType = ITEM_TYPES.includes(type) ? type : previousType;
   const nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
   const typeChanged = nextType !== previousType;
-  setTypePicker(nextType, nextSubtype, { expand: true });
+  setTypePicker(nextType, nextSubtype, { open: false });
   if (typeChanged) {
+    rememberRetiredFields({ type: nextType, fields: {} });
     renderTypeFields(nextType, {});
     syncUnitField(nextType, '');
+    syncLegacyNote();
+    syncTypePickerChrome();
   }
+}
+
+function moveTypePickerActive(delta) {
+  const matches = searchSubtypeChoices(state.typePickerQuery);
+  if (!matches.length) return;
+  const next = (state.typePickerActiveIndex + delta + matches.length) % matches.length;
+  state.typePickerActiveIndex = next;
+  renderTypePickerResults();
+  document.getElementById(`type-picker-option-${next}`)?.scrollIntoView({ block: 'nearest' });
 }
 
 function typePickerControl() {
@@ -347,16 +492,59 @@ function typePickerControl() {
   picker.setAttribute('role', 'group');
   picker.setAttribute('aria-labelledby', 'type-picker-label');
 
-  const otherChoices = [];
+  const selected = document.createElement('div');
+  selected.id = 'type-picker-selected';
+  selected.className = 'type-picker-selected';
+  selected.hidden = true;
+  const selectedLabel = document.createElement('span');
+  selectedLabel.dataset.selectedLabel = 'true';
+  selectedLabel.className = 'type-picker-selected-label';
+  const change = document.createElement('button');
+  change.type = 'button';
+  change.className = 'btn btn-ghost';
+  change.id = 'btn-change-type';
+  change.textContent = 'Change';
+  selected.append(selectedLabel, change);
+
+  const browse = document.createElement('div');
+  browse.id = 'type-picker-browse';
+  browse.className = 'type-picker-browse';
+
+  const searchWrap = document.createElement('label');
+  searchWrap.className = 'type-picker-search-wrap';
+  const searchCaption = document.createElement('span');
+  searchCaption.className = 'sr-only';
+  searchCaption.textContent = 'Search subtypes';
+  const search = document.createElement('input');
+  search.id = 'type-picker-search';
+  search.type = 'search';
+  search.placeholder = 'Search subtypes, e.g. socks, passport, charger';
+  search.autocomplete = 'off';
+  search.autocapitalize = 'off';
+  search.spellcheck = false;
+  search.setAttribute('aria-autocomplete', 'list');
+  search.setAttribute('aria-controls', 'type-picker-results');
+  searchWrap.append(searchCaption, search);
+
+  const recents = document.createElement('div');
+  recents.id = 'type-picker-recents';
+  recents.className = 'type-picker-recents';
+  recents.hidden = true;
+
+  const results = document.createElement('div');
+  results.id = 'type-picker-results';
+  results.className = 'type-picker-results';
+  results.hidden = true;
+
+  const groupsHost = document.createElement('div');
+  groupsHost.id = 'type-picker-groups';
+  groupsHost.className = 'type-picker-groups';
+
   for (const group of typePickerGroups()) {
-    if (!group.grouped) {
-      otherChoices.push(...group.choices);
-      continue;
-    }
     const details = document.createElement('details');
     details.className = 'type-group';
     details.dataset.type = group.type;
-    details.open = true;
+    details.open = false;
     const summary = document.createElement('summary');
     summary.className = 'type-group-title';
     summary.textContent = group.label;
@@ -367,28 +555,57 @@ function typePickerControl() {
     chips.setAttribute('aria-label', group.label);
     for (const choice of group.choices) chips.append(typeChoiceButton(choice));
     details.append(summary, chips);
-    picker.append(details);
+    groupsHost.append(details);
   }
 
-  if (otherChoices.length) {
-    const other = document.createElement('div');
-    other.className = 'type-group type-group-plain';
-    const heading = document.createElement('p');
-    heading.className = 'type-group-title';
-    heading.textContent = 'Other types';
-    const chips = document.createElement('div');
-    chips.className = 'chip-picker';
-    chips.setAttribute('role', 'group');
-    chips.setAttribute('aria-label', 'Other types');
-    for (const choice of otherChoices) chips.append(typeChoiceButton(choice));
-    other.append(heading, chips);
-    picker.append(other);
-  }
+  const leftover = document.createElement('p');
+  leftover.id = 'legacy-field-note';
+  leftover.className = 'form-note';
+  leftover.hidden = true;
+
+  browse.append(searchWrap, recents, results, groupsHost, leftover);
+  picker.append(selected, browse);
 
   picker.addEventListener('click', (event) => {
+    const changeBtn = event.target.closest('#btn-change-type');
+    if (changeBtn) {
+      state.typePickerOpen = true;
+      syncTypePickerChrome();
+      document.getElementById('type-picker-search')?.focus();
+      return;
+    }
     const button = event.target.closest('.chip-pick');
     if (!button) return;
     applyTypeChoice(button.dataset.type, button.dataset.subtype || '');
+  });
+
+  search.addEventListener('input', () => {
+    state.typePickerQuery = search.value;
+    state.typePickerActiveIndex = 0;
+    renderTypePickerResults();
+    syncTypePickerPressed();
+  });
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveTypePickerActive(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveTypePickerActive(-1);
+    } else if (event.key === 'Enter') {
+      const matches = searchSubtypeChoices(state.typePickerQuery);
+      const choice = matches[state.typePickerActiveIndex] || matches[0];
+      if (!choice) return;
+      event.preventDefault();
+      applyTypeChoice(choice.type, choice.subtype);
+    } else if (event.key === 'Escape') {
+      if (!search.value) return;
+      event.preventDefault();
+      search.value = '';
+      state.typePickerQuery = '';
+      renderTypePickerResults();
+      renderTypePickerRecents();
+    }
   });
 
   const typeInput = document.createElement('input');
@@ -427,6 +644,10 @@ function readForm() {
   const type = String(data.get('type') || '');
   const fields = {};
   for (const field of typeFields(type)) {
+    if (field.retired) {
+      fields[field.key] = state.formRetiredFields?.[field.key] ?? '';
+      continue;
+    }
     if (field.kind === 'boolean') fields[field.key] = form.elements[field.key]?.checked || false;
     else if (field.key === 'subtype') fields[field.key] = form.elements.subtype?.value ?? data.get('subtype') ?? '';
     else fields[field.key] = data.get(field.key);
@@ -450,8 +671,10 @@ function fillForm(item) {
   form.elements.location.value = item?.location || '';
   form.elements.quantity.value = item?.quantity ?? 1;
   form.elements.notes.value = item?.notes || '';
+  rememberRetiredFields(item);
   rememberTypePickerFallback(item);
-  setTypePicker(item?.type || '', item?.fields?.subtype || '');
+  const pickerSubtype = formPickerSubtype(item);
+  setTypePicker(item?.type || '', pickerSubtype, { open: !item?.type });
   renderTypeFields(form.elements.type.value, item?.fields || {});
   syncUnitField(form.elements.type.value, item?.fields?.unit || '');
 }
@@ -579,10 +802,6 @@ function extraFilterBits() {
   if (state.filters.season) bits.push(`season ${state.filters.season === NO_LOCATION ? '(none)' : optionLabel('clothes', 'season', state.filters.season) || state.filters.season}`);
   if (state.filters.storage) bits.push(`storage ${state.filters.storage === NO_LOCATION ? '(none)' : optionLabel('groceries', 'storage', state.filters.storage) || state.filters.storage}`);
   if (state.filters.brand) bits.push(`brand ${state.filters.brand === NO_LOCATION ? '(none)' : state.filters.brand}`);
-  if (state.filters.category) {
-    const typeForCategory = state.filters.type === 'household' || state.filters.type === 'tools' ? state.filters.type : 'household';
-    bits.push(`category ${state.filters.category === NO_LOCATION ? '(none)' : optionLabel(typeForCategory, 'category', state.filters.category) || state.filters.category}`);
-  }
   if (state.filters.digitalCopy === 'yes') bits.push('has digital copy');
   if (state.filters.digitalCopy === 'no') bits.push('no digital copy');
   return bits;
@@ -695,15 +914,16 @@ function itemMeta(item) {
   const bits = [];
   if (item.location) bits.push(item.location);
   bits.push(formatQuantityLabel(item));
-  if (typeUsesSubtype(item.type) && item.fields?.subtype) {
-    bits.push(optionLabel(item.type, 'subtype', item.fields.subtype) || item.fields.subtype);
+  if (typeUsesSubtype(item.type)) {
+    const subtype = effectiveSubtype(item);
+    if (subtype) bits.push(optionLabel(item.type, 'subtype', subtype) || subtype);
+    const leftover = unmappedLegacyLabel(item);
+    if (leftover) bits.push(leftover);
   }
   if (item.type === 'clothes') {
-    if (item.fields?.category) bits.push(item.fields.category);
     if (item.fields?.size) bits.push(`Size ${item.fields.size}`);
     if (item.fields?.owner) bits.push(item.fields.owner);
   } else if (item.type === 'documents') {
-    if (item.fields?.docType) bits.push(optionLabel(item.type, 'docType', item.fields.docType));
     if (item.fields?.holder) bits.push(item.fields.holder);
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
   } else if (item.type === 'electronics') {
@@ -714,12 +934,10 @@ function itemMeta(item) {
     if (item.fields?.storage) bits.push(optionLabel(item.type, 'storage', item.fields.storage));
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
   } else if (item.type === 'household') {
-    if (item.fields?.category) bits.push(optionLabel(item.type, 'category', item.fields.category));
     if (item.fields?.brand) bits.push(item.fields.brand);
     if (item.fields?.owner) bits.push(item.fields.owner);
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
   } else if (item.type === 'tools') {
-    if (item.fields?.category) bits.push(optionLabel(item.type, 'category', item.fields.category));
     if (item.fields?.brand) bits.push(item.fields.brand);
     if (item.fields?.model) bits.push(item.fields.model);
     if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
@@ -734,7 +952,7 @@ function renderList() {
 
   if (liveItems(state.items).length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'Nothing stored yet';
-    els['empty-state'].querySelector('p').textContent = 'Add clothes, documents, electronics, groceries, household items, or tools to start your home inventory.';
+    els['empty-state'].querySelector('p').textContent = 'Add an item and pick a subtype such as Socks, ID, Phone, or Produce to start your home inventory.';
     els['btn-add-empty'].hidden = false;
   } else if (visible.length === 0) {
     els['empty-state'].querySelector('h2').textContent = 'No matching items';
@@ -823,11 +1041,12 @@ function statButton(label, value, jump) {
   return button;
 }
 
-function statsTable(title, rows, jumpForRow, { spanAll = false, quantity = true } = {}) {
-  const wrap = document.createElement('div');
+function statsTable(title, rows, jumpForRow, { spanAll = false, quantity = true, collapse = false } = {}) {
+  const wrap = document.createElement(collapse ? 'details' : 'div');
   if (spanAll) wrap.className = 'span-all';
-  const heading = document.createElement('h3');
-  heading.textContent = title;
+  if (collapse) wrap.className = `${wrap.className} stats-collapse`.trim();
+  const heading = document.createElement(collapse ? 'summary' : 'h3');
+  heading.textContent = collapse ? `${title} (${rows.length})` : title;
   wrap.append(heading);
 
   const table = document.createElement('table');
@@ -895,7 +1114,7 @@ function renderStats() {
         group.title,
         group.rows,
         (row) => ({ type: group.type, [group.filterKey]: row.key }),
-        { quantity: group.filterKey !== 'digitalCopy' },
+        { quantity: group.filterKey !== 'digitalCopy', collapse: group.filterKey === 'subtype' },
       ),
     );
   }
@@ -919,6 +1138,10 @@ async function reloadItems() {
   state.directory = (await state.store.getMeta('userDirectory', [])) || [];
   render();
   renderUserChrome();
+  if (state.typePickerOpen) {
+    renderTypePickerRecents();
+    syncTypePickerPressed();
+  }
 }
 
 function renderUserChrome() {
@@ -1257,9 +1480,9 @@ function onPrimaryNavClick(event) {
 }
 
 function bindEvents() {
-  els['btn-add-empty'].addEventListener('click', () => startNewForm());
-  els['btn-dup-last'].addEventListener('click', duplicateLast);
-  els['btn-clear-form'].addEventListener('click', () => {
+  els['btn-add-empty']?.addEventListener('click', () => startNewForm());
+  els['btn-dup-last']?.addEventListener('click', duplicateLast);
+  els['btn-clear-form']?.addEventListener('click', () => {
     if (state.editingId) {
       const existing = state.items.find((item) => item.id === state.editingId);
       fillForm(existing || null);
@@ -1269,12 +1492,12 @@ function bindEvents() {
     fillForm(null);
     setFormNote('');
   });
-  $('btn-cancel-edit').addEventListener('click', () => {
+  $('btn-cancel-edit')?.addEventListener('click', () => {
     startNewForm({ keepTab: true });
     showTab('items');
   });
 
-  els.tabbar.addEventListener('click', onPrimaryNavClick);
+  els.tabbar?.addEventListener('click', onPrimaryNavClick);
   els['desktop-nav']?.addEventListener('click', onPrimaryNavClick);
 
   els['btn-app-menu']?.addEventListener('click', toggleAppMenu);
@@ -1320,7 +1543,7 @@ function bindEvents() {
     closeAppMenu({ restoreFocus: false });
   });
 
-  els.search.addEventListener('input', () => {
+  els.search?.addEventListener('input', () => {
     state.filters.query = els.search.value;
     syncFilterControls();
     renderList();
@@ -1332,19 +1555,19 @@ function bindEvents() {
     syncFilterControls();
     renderList();
   });
-  els['filter-location'].addEventListener('change', () => {
+  els['filter-location']?.addEventListener('change', () => {
     state.filters.location = els['filter-location'].value;
     syncFilterControls();
     renderList();
   });
-  els['filter-status'].addEventListener('change', () => {
+  els['filter-status']?.addEventListener('change', () => {
     state.filters.status = els['filter-status'].value;
     syncFilterControls();
     renderList();
   });
-  els['btn-clear-filters'].addEventListener('click', clearFilters);
+  els['btn-clear-filters']?.addEventListener('click', clearFilters);
 
-  els['item-list'].addEventListener('click', (event) => {
+  els['item-list']?.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
     const card = event.target.closest('.item-card');
     if (!card) return;
@@ -1359,39 +1582,36 @@ function bindEvents() {
     if (button.dataset.action === 'delete') askDelete(item);
   });
 
-  els['stat-grid'].addEventListener('click', (event) => {
+  els['stat-grid']?.addEventListener('click', (event) => {
     const button = event.target.closest('[data-jump]');
     if (!button) return;
     jumpToItems(JSON.parse(button.dataset.jump));
   });
-  els['stats-tables'].addEventListener('click', (event) => {
+  els['stats-tables']?.addEventListener('click', (event) => {
     const row = event.target.closest('tr[data-jump]');
     if (!row) return;
     jumpToItems(JSON.parse(row.dataset.jump));
   });
-  $('btn-share-stats').addEventListener('click', () => {
+  $('btn-share-stats')?.addEventListener('click', () => {
     shareStats().catch((error) => {
       els['stats-msg'].hidden = false;
       els['stats-msg'].textContent = error.message || 'Could not share stats.';
     });
   });
-  $('btn-close-stats-text').addEventListener('click', () => {
+  $('btn-close-stats-text')?.addEventListener('click', () => {
     els['stats-text-box'].hidden = true;
   });
 
-  window.matchMedia('(min-width: 720px)').addEventListener('change', () => {
-    syncTypePickerOpen(els['item-form']?.elements?.type?.value || 'clothes');
-  });
-  els['item-form'].addEventListener('submit', saveForm);
-  $('btn-cancel-delete').addEventListener('click', () => {
+  els['item-form']?.addEventListener('submit', saveForm);
+  $('btn-cancel-delete')?.addEventListener('click', () => {
     state.pendingDeleteId = null;
-    els['delete-dialog'].close();
+    els['delete-dialog']?.close();
   });
-  $('btn-confirm-delete').addEventListener('click', confirmDelete);
-  els['toast-view'].addEventListener('click', () => {
+  $('btn-confirm-delete')?.addEventListener('click', confirmDelete);
+  els['toast-view']?.addEventListener('click', () => {
     if (state.lastSavedId) viewSavedItem(state.lastSavedId);
   });
-  $('toast-close').addEventListener('click', hideToast);
+  $('toast-close')?.addEventListener('click', hideToast);
 
   document.querySelectorAll('[data-io="export-json"]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -1490,6 +1710,7 @@ function bindEvents() {
 
 function buildBaseForm() {
   const host = $('base-fields');
+  if (!host) return;
   host.replaceChildren();
   for (const field of BASE_FIELDS) {
     if (field.key === 'quantity') {
@@ -1510,8 +1731,10 @@ async function boot() {
   bindOnlineStatus(els['status-pill']);
   buildBaseForm();
   bindEvents();
-  fillForm(null);
-  updateFormChrome();
+  if (els['item-form']) {
+    fillForm(null);
+    updateFormChrome();
+  }
   showTab('items');
 
   try {

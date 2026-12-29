@@ -1,4 +1,4 @@
-import { fieldValuesForSearch, typeUsesSubtype } from './schema.js';
+import { effectiveSubtype, fieldValuesForSearch, typeUsesSubtype } from './schema.js';
 import { expiryStatus, isExpiringOrExpired, isLive, isLowStock, liveItems } from './items.js';
 
 export function itemSearchText(item) {
@@ -35,7 +35,7 @@ export function uniqueSubtypes(items, type) {
   for (const item of liveItems(items)) {
     if (type && item.type !== type) continue;
     if (!typeUsesSubtype(item.type)) continue;
-    const subtype = String(item.fields?.subtype || '').trim();
+    const subtype = effectiveSubtype(item);
     if (subtype) set.add(subtype);
   }
   return [...set];
@@ -45,7 +45,7 @@ export function hasBlankSubtype(items, type) {
   return liveItems(items).some((item) => {
     if (type && item.type !== type) return false;
     if (!typeUsesSubtype(item.type)) return false;
-    return !String(item.fields?.subtype || '').trim();
+    return !effectiveSubtype(item);
   });
 }
 
@@ -80,7 +80,7 @@ export function filtersAreActive(filters = {}) {
 
 function fieldEquals(item, key, expected) {
   if (!expected) return true;
-  const value = item?.fields?.[key];
+  const value = key === 'subtype' ? effectiveSubtype(item) : item?.fields?.[key];
   if (expected === NO_LOCATION) return value == null || String(value).trim() === '';
   return String(value ?? '') === expected;
 }

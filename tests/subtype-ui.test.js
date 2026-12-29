@@ -57,10 +57,16 @@ describe('direct subtype picker', () => {
     assert.equal(documents.choices.some((choice) => /unspecified|\(other\)/i.test(choice.label)), false);
 
     const electronics = groups.find((group) => group.type === 'electronics');
-    assert.equal(electronics.grouped, false);
-    assert.deepEqual(electronics.choices, [
-      { type: 'electronics', subtype: '', label: 'Electronics', fallback: false },
-    ]);
+    assert.equal(electronics.grouped, true);
+    assert.equal(electronics.choices.find((choice) => choice.label === 'Cables / chargers').subtype, 'cables-chargers');
+    assert.equal(electronics.choices.at(-1).label, 'Other');
+
+    const groceries = groups.find((group) => group.type === 'groceries');
+    assert.equal(groceries.choices[0].label, 'Produce');
+    const household = groups.find((group) => group.type === 'household');
+    assert.equal(household.choices.find((choice) => choice.label === 'Personal care').subtype, 'personal-care');
+    const tools = groups.find((group) => group.type === 'tools');
+    assert.equal(tools.choices.find((choice) => choice.label === 'Hand tools').subtype, 'hand-tools');
   });
 
   it('offers a temporary fallback only for blank or unknown legacy subtypes', () => {
@@ -78,7 +84,7 @@ describe('direct subtype picker', () => {
     });
     assert.equal(typePickerFallbackChoice('clothes', 'parka').label, 'parka');
     assert.equal(typePickerFallbackChoice('clothes', 'socks'), null);
-    assert.equal(typePickerFallbackChoice('electronics', ''), null);
+    assert.equal(typePickerFallbackChoice('electronics', '').label, 'Electronics (unspecified)');
     assert.equal(typePickerChoiceMatches(typePickerFallbackChoice('clothes', ''), 'clothes', ''), true);
     assert.equal(typePickerChoiceMatches(socks, 'clothes', 'socks'), true);
     assert.equal(typePickerChoiceMatches(socks, 'clothes', ''), false);
@@ -127,10 +133,17 @@ describe('subtype form, filter, and stats UI', () => {
     assert.match(app, /typePickerFallbackChoice/);
     assert.match(app, /dataset\.subtype/);
     assert.match(app, /applyTypeChoice/);
-    assert.match(app, /setTypePicker\(item\?\.type \|\| ''/);
+    assert.match(app, /setTypePicker\(item\?\.type \|\| '', pickerSubtype/);
     assert.equal(app.includes('Clothes (other)'), false);
     assert.equal(app.includes('genericSubtypeLabel'), false);
-    assert.match(css, /\.type-group\[open\] > summary\.type-group-title::after \{ content: none; \}/);
+    assert.match(app, /type-picker-search/);
+    assert.match(app, /searchSubtypeChoices/);
+    assert.match(app, /recentSubtypeChoices/);
+    assert.match(app, /btn-change-type/);
+    assert.match(app, /selectedSubtypeLabel/);
+    assert.match(css, /\.type-picker-selected/);
+    assert.match(css, /\.stats-collapse/);
+    assert.equal(css.includes('pointer-events: none'), false);
     assert.equal(app.includes("textContent = 'None'"), false);
     assert.equal(app.includes('id="filter-subtype"'), false);
     assert.match(css, /\.type-picker/);

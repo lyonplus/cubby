@@ -67,8 +67,10 @@ describe('item card quantity and unit rendering', () => {
   it('shows subtype on cards and the detail view for types that use subtypes', () => {
     const metaFn = app.slice(app.indexOf('function itemMeta'), app.indexOf('function renderList'));
     assert.match(metaFn, /typeUsesSubtype\(item\.type\)/);
-    assert.match(metaFn, /item\.fields\?\.subtype/);
+    assert.match(metaFn, /effectiveSubtype\(item\)/);
     assert.match(metaFn, /optionLabel\(item\.type, 'subtype'/);
+    assert.equal(metaFn.includes('fields?.category'), false);
+    assert.equal(metaFn.includes('fields?.docType'), false);
     assert.match(app, /item-detail-meta'\)\.textContent = itemMeta\(item\)/);
   });
 
