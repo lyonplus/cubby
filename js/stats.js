@@ -1,4 +1,4 @@
-import { ITEM_TYPES, TYPE_SCHEMAS, optionLabel, titleCase, typeUsesSubtype } from './schema.js';
+import { ITEM_TYPES, TYPE_SCHEMAS, effectiveSubtype, optionLabel, titleCase, typeUsesSubtype } from './schema.js';
 import { expiryStatus, isExpiringOrExpired, isLowStock, liveItems } from './items.js';
 import { NO_LOCATION } from './query.js';
 
@@ -59,8 +59,6 @@ export function computeStats(items, { today = new Date() } = {}) {
   const clothesSeason = new Map();
   const groceryStorage = new Map();
   const electronicsBrand = new Map();
-  const householdCategory = new Map();
-  const toolsCategory = new Map();
   let documentsDigitalYes = 0;
   let documentsDigitalNo = 0;
   let documentsCount = 0;
@@ -112,8 +110,12 @@ export function computeStats(items, { today = new Date() } = {}) {
     }
 
     if (typeUsesSubtype(item.type) && subtypeBuckets[item.type]) {
-      const subtype = fieldBucket(item, 'subtype', '(No subtype)');
-      bump(subtypeBuckets[item.type], subtype.key, subtype.label, qty);
+      const raw = effectiveSubtype(item);
+      if (!raw) bump(subtypeBuckets[item.type], NO_LOCATION, '(No subtype)', qty);
+      else {
+        const labeled = optionLabel(item.type, 'subtype', raw);
+        bump(subtypeBuckets[item.type], raw, labeled || titleCase(raw), qty);
+      }
     }
 
     if (item.type === 'clothes') {
@@ -136,12 +138,8 @@ export function computeStats(items, { today = new Date() } = {}) {
       bump(electronicsBrand, brand.key, brand.label, qty);
     } else if (item.type === 'household') {
       householdCount += 1;
-      const category = fieldBucket(item, 'category', '(No category)');
-      bump(householdCategory, category.key, category.label, qty);
     } else if (item.type === 'tools') {
       toolsCount += 1;
-      const category = fieldBucket(item, 'category', '(No category)');
-      bump(toolsCategory, category.key, category.label, qty);
     }
   }
 
@@ -175,6 +173,7 @@ export function computeStats(items, { today = new Date() } = {}) {
     });
   }
   if (groceriesCount) {
+    pushSubtypeBreakdown('groceries');
     typeSpecific.push({
       id: 'groceries-storage',
       title: 'Groceries by storage',
@@ -197,6 +196,7 @@ export function computeStats(items, { today = new Date() } = {}) {
     });
   }
   if (electronicsCount) {
+    pushSubtypeBreakdown('electronics');
     typeSpecific.push({
       id: 'electronics-brand',
       title: 'Electronics by brand',
@@ -206,22 +206,10 @@ export function computeStats(items, { today = new Date() } = {}) {
     });
   }
   if (householdCount) {
-    typeSpecific.push({
-      id: 'household-category',
-      title: 'Household by category',
-      filterKey: 'category',
-      type: 'household',
-      rows: sortedBuckets(householdCategory, { byCount: true }),
-    });
+    pushSubtypeBreakdown('household');
   }
   if (toolsCount) {
-    typeSpecific.push({
-      id: 'tools-category',
-      title: 'Tools by category',
-      filterKey: 'category',
-      type: 'tools',
-      rows: sortedBuckets(toolsCategory, { byCount: true }),
-    });
+    pushSubtypeBreakdown('tools');
   }
 
   return {

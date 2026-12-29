@@ -121,7 +121,7 @@ describe('filters', () => {
     ];
     assert.deepEqual(filterItems(extra, { type: 'household' }, { today }).map((i) => i.id), ['h1']);
     assert.deepEqual(filterItems(extra, { type: 'tools' }, { today }).map((i) => i.id), ['t1']);
-    assert.deepEqual(filterItems(extra, { type: 'household', category: 'personal' }, { today }).map((i) => i.id), ['h1']);
+    assert.deepEqual(filterItems(extra, { type: 'household', subtype: 'personal-care' }, { today }).map((i) => i.id), ['h1']);
 
     const pantry = filterItems(inventory, { location: 'Pantry' }, { today });
     assert.deepEqual(pantry.map((i) => i.id).sort(), ['g2', 'g3']);
@@ -136,10 +136,11 @@ describe('filters', () => {
     ];
     assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'coat' }, { today }).map((i) => i.id), ['c1']);
     assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'shirt' }, { today }).map((i) => i.id), ['c2']);
-    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: NO_LOCATION }, { today }).map((i) => i.id), ['c3']);
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'accessories' }, { today }).map((i) => i.id), ['c3']);
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: NO_LOCATION }, { today }).map((i) => i.id), []);
     assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'parka' }, { today }).map((i) => i.id), ['c4']);
-    assert.deepEqual(uniqueClothesSubtypes(extra).sort(), ['coat', 'parka', 'shirt']);
-    assert.equal(hasBlankClothesSubtype(extra), true);
+    assert.deepEqual(uniqueClothesSubtypes(extra).sort(), ['accessories', 'coat', 'parka', 'shirt']);
+    assert.equal(hasBlankClothesSubtype(extra), false);
   });
 
   it('filters documents by subtype, including blank and legacy values', () => {
@@ -149,10 +150,12 @@ describe('filters', () => {
       item({ id: 'd4', type: 'documents', name: 'Old folder', fields: { subtype: 'binder', docType: 'other' } }),
     ];
     assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'tax' }, { today }).map((i) => i.id), ['d3']);
-    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: NO_LOCATION }, { today }).map((i) => i.id).sort(), ['d1', 'd2']);
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'id' }, { today }).map((i) => i.id), ['d1']);
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'receipts-warranties' }, { today }).map((i) => i.id), ['d2']);
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: NO_LOCATION }, { today }).map((i) => i.id), []);
     assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'binder' }, { today }).map((i) => i.id), ['d4']);
-    assert.deepEqual(uniqueSubtypes(extra, 'documents').sort(), ['binder', 'tax']);
-    assert.equal(hasBlankSubtype(extra, 'documents'), true);
+    assert.deepEqual(uniqueSubtypes(extra, 'documents').sort(), ['binder', 'id', 'receipts-warranties', 'tax']);
+    assert.equal(hasBlankSubtype(extra, 'documents'), false);
     assert.equal(matchesSearch(extra.find((entry) => entry.id === 'd3'), 'tax'), true);
   });
 

@@ -631,6 +631,56 @@ dialog::backdrop {
   display: grid;
   gap: 10px;
 }
+.type-picker-browse,
+.type-picker-groups {
+  display: grid;
+  gap: 8px;
+}
+.type-picker-search-wrap input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.type-picker-kicker {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.type-picker-results {
+  display: grid;
+  gap: 8px;
+  max-height: 16rem;
+  overflow: auto;
+}
+.type-picker-results .chip-pick {
+  justify-content: flex-start;
+  border-radius: 12px;
+  text-align: left;
+}
+.type-picker-results .chip-pick.is-active,
+.type-picker-results .chip-pick:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.type-picker-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.type-picker-selected-label {
+  font-weight: 700;
+}
 .type-group {
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -755,9 +805,17 @@ dialog::backdrop {
   gap: 14px;
 }
 
-.stats-tables h3 {
+.stats-tables h3,
+.stats-collapse > summary {
   margin: 0 0 6px;
   font-size: 0.98rem;
+  font-weight: 700;
+}
+.stats-collapse > summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
 }
 
 table.stats {
@@ -868,19 +926,6 @@ table.stats tr.tap:active { background: #efe6d8; }
   }
 
   .filters { grid-template-columns: repeat(3, 1fr); }
-  .type-group {
-    border: 0;
-    padding: 0;
-    background: transparent;
-  }
-  .type-group > summary.type-group-title {
-    min-height: 0;
-    padding: 2px 0 6px;
-    pointer-events: none;
-  }
-  .type-group > summary.type-group-title::after,
-  .type-group[open] > summary.type-group-title::after { content: none; }
-  .type-group-plain .type-group-title { padding: 2px 0 6px; }
 
   .item-list { grid-template-columns: 1fr 1fr; }
 

@@ -77,7 +77,7 @@ describe('manifest, HTML, and service worker consistency', () => {
 
   it('precaches the app shell with a versioned cache-first worker', () => {
     assert.match(sw, /CACHE_VERSION/);
-    assert.match(sw, /cubby-shell-v13/);
+    assert.match(sw, /cubby-shell-v14/);
     assert.match(sw, /SKIP_WAITING/);
     assert.match(sw, /cache:\s*'reload'/);
     assert.match(sw, /self\.skipWaiting\(\)/);

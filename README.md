@@ -65,18 +65,20 @@ JSON export writes `{ app, version, exportedAt, items, history }`, including tom
 
 Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 
-- **Clothes:** `subtype`, `owner`, `category`, `season`, `size`, `color`, `brand`. `subtype` is optional: Coat, Shirt, Undershirt, Underwear, Pants, Socks, Shoes, Sweater, Shorts, Sleepwear, Activewear, Accessories, or Other. Sweater covers hoodies; Accessories covers hats, gloves, scarves, belts, and ties. Existing items may leave subtype blank or keep an older free-text value.
-- **Documents:** `subtype`, `docType`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`. `subtype` is optional: ID, Tax, Financial, Insurance, Property, Vehicle, Medical, Education, Employment, Legal, Receipts / warranties, Manuals, Utilities / bills, or Other. Existing items may leave subtype blank or keep an older free-text value. The existing `docType` field is unchanged.
-- **Electronics:** `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`
-- **Groceries:** `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`
-- **Household:** `category`, `brand`, `owner`, `expiryDate`, `unit`
-- **Tools:** `category`, `brand`, `model`, `serialNo`, `warrantyUntil`, `unit`
+- **Clothes:** `subtype`, `owner`, `season`, `size`, `color`, `brand`. Subtypes: Coat, Shirt, Undershirt, Underwear, Pants, Socks, Shoes, Sweater, Shorts, Sleepwear, Activewear, Accessories, or Other. Sweater covers hoodies; Accessories covers hats, gloves, scarves, belts, and ties.
+- **Documents:** `subtype`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`. Subtypes: ID, Tax, Financial, Insurance, Property, Vehicle, Medical, Education, Employment, Legal, Receipts / warranties, Manuals, Utilities / bills, or Other.
+- **Electronics:** `subtype`, `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`. Subtypes: Phone, Tablet / watch, Computer, Monitor / TV, Peripherals, Audio, Camera, Networking, Cables / chargers, Storage, Appliance, or Other.
+- **Groceries:** `subtype`, `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`. Subtypes: Produce, Meat / seafood, Dairy / eggs, Grains / noodles, Canned / dry goods, Snacks, Drinks, Condiments / spices, Frozen, or Other.
+- **Household:** `subtype`, `brand`, `owner`, `expiryDate`, `unit`. Subtypes: Kitchen, Bath, Cleaning, Personal care, Paper goods, Bedding / towels, Medicine / first aid, Stationery, or Other.
+- **Tools:** `subtype`, `brand`, `model`, `serialNo`, `warrantyUntil`, `unit`. Subtypes: Hand tools, Power tools, Measuring, Electrical, Plumbing, Fasteners / hardware, Garden / outdoor, Safety, or Other.
+
+Older clothes `category`, household/tools `category`, and documents `docType` values stay in stored JSON so backups and older clients still round-trip. The form no longer edits those fields. When an item has no subtype, Cubby derives one on read when the old value maps clearly (for example clothes `jacket` → Coat, household `personal` → Personal care, documents `receipt` → Receipts / warranties). A stored subtype always wins. Documents `docType` `other` stays unspecified. Unmapped leftovers stay visible. The derived subtype is written on the next save; loading the app does not rewrite the database.
 
 For groceries, household, and tools, `unit` is stored in `fields.unit` and edited next to quantity. Item cards show the unit beside quantity (for example `Qty 2 rolls`).
 
 **Expiring soon / Expired** uses `expiryDate` (documents, groceries, household) or `warrantyUntil` (electronics, tools) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 
-Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Optional subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the New/Edit type picker, Items type filter, Stats breakdown, and export follow. The form asks for a subtype directly (Coat, Socks, ID, Tax, and so on) instead of a base type plus a second subtype step. Types without subtypes stay single choices. A new item requires an explicit pick. Editing or duplicating clothes or documents with no subtype shows **Clothes (unspecified)** / **Documents (unspecified)**; an older free-text subtype stays visible as its own choice so saving without changing it keeps the data.
+Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the New/Edit type picker, Items type filter, Stats breakdown, and export follow. The form asks for a subtype directly (Coat, Socks, Phone, Produce, and so on) instead of a base type plus a second subtype step. Search, recently used subtypes, and collapsed groups keep the picker compact. After a pick, the form shows the selection with its group, for example **Clothes · Socks**. A new item requires an explicit pick. Editing or duplicating an item with no subtype shows **Clothes (unspecified)** and the same pattern for the other types; an older free-text subtype stays visible as its own choice so saving without changing it keeps the data. Stats **by subtype** tables start collapsed so six groups stay readable.
 
 ## Sync
 
