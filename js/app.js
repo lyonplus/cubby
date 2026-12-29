@@ -1,5 +1,6 @@
 import {
   BASE_FIELDS,
+  CLOTHES_SUBTYPES,
   TYPE_SCHEMAS,
   detailTypeFields,
   formatQuantityLabel,
@@ -26,8 +27,10 @@ import {
   emptyFilters,
   filterItems,
   filtersAreActive,
+  hasBlankClothesSubtype,
   hasBlankLocation,
   sortItems,
+  uniqueClothesSubtypes,
   uniqueLocations,
 } from './query.js';
 import { computeStats, statsSummaryText } from './stats.js';
@@ -80,6 +83,8 @@ function cacheElements() {
     'update-banner',
     'search',
     'filter-type',
+    'filter-subtype-wrap',
+    'filter-subtype',
     'filter-location',
     'filter-status',
     'filter-summary',
@@ -146,10 +151,11 @@ function downloadFile(filename, contents, mime) {
 
 function fieldControl(field, value) {
   const id = `field-${field.key}`;
-  const wrap = document.createElement('label');
+  const chips = field.kind === 'select' && field.picker === 'chips';
+  const wrap = document.createElement(chips ? 'div' : 'label');
   wrap.className = `field field-${field.kind}`;
   wrap.dataset.field = field.key;
-  wrap.htmlFor = id;
+  if (!chips) wrap.htmlFor = id;
 
   const caption = document.createElement('span');
   caption.className = 'field-label';
@@ -161,19 +167,71 @@ function fieldControl(field, value) {
     input = document.createElement('textarea');
     input.rows = 3;
     input.value = value ?? '';
+  } else if (field.kind === 'select' && field.picker === 'chips') {
+    wrap.classList.add('field-chips');
+    input = document.createElement('input');
+    input.type = 'hidden';
+    input.value = value ?? '';
+    const picker = document.createElement('div');
+    picker.className = 'chip-picker';
+    picker.setAttribute('role', 'group');
+    picker.setAttribute('aria-label', field.label);
+    const options = [...(field.options || [])];
+    const current = String(value ?? '').trim();
+    if (current && !options.some((option) => option.value === current)) {
+      options.push({ value: current, label: current });
+    }
+    const none = document.createElement('button');
+    none.type = 'button';
+    none.className = 'chip-pick';
+    none.dataset.value = '';
+    none.textContent = 'None';
+    picker.append(none);
+    for (const option of options) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip-pick';
+      button.dataset.value = option.value;
+      button.textContent = option.label;
+      picker.append(button);
+    }
+    const syncPressed = () => {
+      for (const button of picker.querySelectorAll('.chip-pick')) {
+        button.setAttribute('aria-pressed', button.dataset.value === input.value ? 'true' : 'false');
+      }
+    };
+    picker.addEventListener('click', (event) => {
+      const button = event.target.closest('.chip-pick');
+      if (!button) return;
+      const next = button.dataset.value;
+      input.value = next && input.value === next ? '' : next;
+      syncPressed();
+    });
+    syncPressed();
+    wrap.append(picker, input);
+    input.id = id;
+    input.name = field.key;
+    return wrap;
   } else if (field.kind === 'select') {
     input = document.createElement('select');
     const blank = document.createElement('option');
     blank.value = '';
     blank.textContent = '—';
     input.append(blank);
+    const current = String(value ?? '').trim();
     for (const option of field.options || []) {
       const opt = document.createElement('option');
       opt.value = option.value;
       opt.textContent = option.label;
       input.append(opt);
     }
-    input.value = value ?? '';
+    if (current && ![...(field.options || [])].some((option) => option.value === current)) {
+      const legacy = document.createElement('option');
+      legacy.value = current;
+      legacy.textContent = current;
+      input.append(legacy);
+    }
+    input.value = current;
   } else if (field.kind === 'boolean') {
     wrap.classList.add('field-check');
     input = document.createElement('input');
@@ -405,11 +463,61 @@ function extraFilterBits() {
   return bits;
 }
 
+function refreshSubtypeFilter() {
+  const wrap = els['filter-subtype-wrap'];
+  const select = els['filter-subtype'];
+  const show = state.filters.type === 'clothes';
+  wrap.hidden = !show;
+  if (!show) {
+    if (state.filters.subtype) state.filters.subtype = '';
+    select.replaceChildren();
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'All subtypes';
+    select.append(all);
+    select.value = '';
+    return;
+  }
+
+  const current = state.filters.subtype;
+  const known = new Set(CLOTHES_SUBTYPES.map((option) => option.value));
+  const extras = uniqueClothesSubtypes(state.items).filter((value) => !known.has(value));
+  extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+
+  select.replaceChildren();
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'All subtypes';
+  select.append(all);
+  for (const option of CLOTHES_SUBTYPES) {
+    const entry = document.createElement('option');
+    entry.value = option.value;
+    entry.textContent = option.label;
+    select.append(entry);
+  }
+  for (const value of extras) {
+    const entry = document.createElement('option');
+    entry.value = value;
+    entry.textContent = value;
+    select.append(entry);
+  }
+  if (hasBlankClothesSubtype(state.items) || current === NO_LOCATION) {
+    const blank = document.createElement('option');
+    blank.value = NO_LOCATION;
+    blank.textContent = '(No subtype)';
+    select.append(blank);
+  }
+  const allowed = [...select.options].map((option) => option.value);
+  select.value = allowed.includes(current) ? current : '';
+  state.filters.subtype = select.value;
+}
+
 function syncFilterControls() {
   els.search.value = state.filters.query;
   els['filter-type'].value = state.filters.type;
   els['filter-status'].value = state.filters.status;
   refreshLocationSuggestions();
+  refreshSubtypeFilter();
   const active = filtersAreActive(state.filters);
   els['btn-clear-filters'].hidden = !active;
   const extras = extraFilterBits();
@@ -437,6 +545,7 @@ function itemMeta(item) {
   if (item.location) bits.push(item.location);
   bits.push(formatQuantityLabel(item));
   if (item.type === 'clothes') {
+    if (item.fields?.subtype) bits.push(optionLabel(item.type, 'subtype', item.fields.subtype) || item.fields.subtype);
     if (item.fields?.category) bits.push(item.fields.category);
     if (item.fields?.size) bits.push(`Size ${item.fields.size}`);
     if (item.fields?.owner) bits.push(item.fields.owner);
@@ -1065,6 +1174,12 @@ function bindEvents() {
   });
   els['filter-type'].addEventListener('change', () => {
     state.filters.type = els['filter-type'].value;
+    if (state.filters.type !== 'clothes') state.filters.subtype = '';
+    syncFilterControls();
+    renderList();
+  });
+  els['filter-subtype'].addEventListener('change', () => {
+    state.filters.subtype = els['filter-subtype'].value;
     syncFilterControls();
     renderList();
   });

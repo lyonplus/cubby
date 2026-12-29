@@ -626,6 +626,32 @@ dialog::backdrop {
 }
 .field-check input { width: 22px; min-height: 22px; }
 
+.field-chips { grid-column: 1 / -1; }
+.chip-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip-pick {
+  min-height: var(--tap);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 12px;
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+.chip-pick[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #f7f1e6;
+}
+.chip-pick:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .type-fields { margin-top: 14px; }
 .type-fields-title {
   margin: 4px 0 0;
@@ -804,6 +830,7 @@ table.stats tr.tap:active { background: #efe6d8; }
   }
 
   .filters { grid-template-columns: repeat(3, 1fr); }
+  .filters:has(#filter-subtype-wrap:not([hidden])) { grid-template-columns: repeat(4, 1fr); }
 
   .item-list { grid-template-columns: 1fr 1fr; }
 

@@ -64,6 +64,13 @@ describe('item card quantity and unit rendering', () => {
     assert.match(metaFn, /formatQuantityLabel\(item\)/);
   });
 
+  it('shows clothes subtype on cards and the detail view', () => {
+    const metaFn = app.slice(app.indexOf('function itemMeta'), app.indexOf('function renderList'));
+    assert.match(metaFn, /item\.fields\?\.subtype/);
+    assert.match(metaFn, /optionLabel\(item\.type, 'subtype'/);
+    assert.match(app, /item-detail-meta'\)\.textContent = itemMeta\(item\)/);
+  });
+
   it('formats card labels with quantity and unit together', () => {
     assert.equal(formatQuantityLabel({ type: 'household', quantity: 2, fields: { unit: 'rolls' } }), 'Qty 2 rolls');
     assert.equal(formatQuantityLabel({ type: 'household', quantity: 3, fields: { unit: 'tubes' } }), 'Qty 3 tubes');

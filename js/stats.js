@@ -52,6 +52,7 @@ export function computeStats(items, { today = new Date() } = {}) {
     healthy: { key: 'healthy', label: 'Healthy / OK', count: 0, quantity: 0 },
   };
 
+  const clothesSubtype = new Map();
   const clothesOwner = new Map();
   const clothesSeason = new Map();
   const groceryStorage = new Map();
@@ -110,6 +111,8 @@ export function computeStats(items, { today = new Date() } = {}) {
 
     if (item.type === 'clothes') {
       clothesCount += 1;
+      const subtype = fieldBucket(item, 'subtype', '(No subtype)');
+      bump(clothesSubtype, subtype.key, subtype.label, qty);
       const owner = fieldBucket(item, 'owner', '(No owner)');
       bump(clothesOwner, owner.key, owner.label, qty);
       const season = fieldBucket(item, 'season', '(No season)');
@@ -139,6 +142,13 @@ export function computeStats(items, { today = new Date() } = {}) {
 
   const typeSpecific = [];
   if (clothesCount) {
+    typeSpecific.push({
+      id: 'clothes-subtype',
+      title: 'Clothes by subtype',
+      filterKey: 'subtype',
+      type: 'clothes',
+      rows: sortedBuckets(clothesSubtype, { byCount: true }),
+    });
     typeSpecific.push({
       id: 'clothes-owner',
       title: 'Clothes by owner',

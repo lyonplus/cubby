@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CLOTHES_SUBTYPES,
   ITEM_TYPES,
   TYPE_SCHEMAS,
   UNIT_ITEM_TYPES,
@@ -15,6 +16,7 @@ import {
   unitFieldFor,
   validateItemInput,
 } from '../js/schema.js';
+import { coerceStoredItem } from '../js/items.js';
 import { createItem, updateItem } from '../js/items.js';
 
 describe('type schema registry', () => {
@@ -30,9 +32,32 @@ describe('type schema registry', () => {
 
   it('defines clothes fields', () => {
     const keys = TYPE_SCHEMAS.clothes.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['owner', 'category', 'season', 'size', 'color', 'brand']);
+    assert.deepEqual(keys, ['subtype', 'owner', 'category', 'season', 'size', 'color', 'brand']);
     const season = TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'season');
     assert.deepEqual(season.options.map((o) => o.value), ['all-season', 'summer', 'winter', 'spring-fall']);
+    const subtype = TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'subtype');
+    assert.equal(subtype.kind, 'select');
+    assert.equal(subtype.picker, 'chips');
+    assert.equal(subtype.allowLegacy, true);
+    assert.deepEqual(subtype.options.map((o) => o.label), [
+      'Coat',
+      'Shirt',
+      'Undershirt',
+      'Underwear',
+      'Pants',
+      'Socks',
+      'Shoes',
+      'Sweater',
+      'Shorts',
+      'Sleepwear',
+      'Activewear',
+      'Accessories',
+      'Other',
+    ]);
+    assert.deepEqual(CLOTHES_SUBTYPES.map((o) => o.value), subtype.options.map((o) => o.value));
+    assert.equal(optionLabel('clothes', 'subtype', 'coat'), 'Coat');
+    assert.equal(optionLabel('clothes', 'subtype', 'sweater'), 'Sweater');
+    assert.equal(optionLabel('clothes', 'subtype', 'accessories'), 'Accessories');
   });
 
   it('defines documents fields', () => {
@@ -123,6 +148,7 @@ describe('field normalization and validation', () => {
       extra: 'drop-me',
     });
     assert.deepEqual(fields, {
+      subtype: '',
       owner: 'Sam',
       category: 'jacket',
       season: 'winter',
@@ -130,6 +156,40 @@ describe('field normalization and validation', () => {
       color: 'navy',
       brand: 'Uniqlo',
     });
+
+    const withSubtype = normalizeTypeFields('clothes', { subtype: '  coat  ', category: 'jacket' });
+    assert.equal(withSubtype.subtype, 'coat');
+    assert.equal(withSubtype.category, 'jacket');
+
+    const optional = validateItemInput({ type: 'clothes', name: 'Coat' });
+    assert.equal(optional.ok, true);
+    assert.equal(optional.value.fields.subtype, '');
+
+    const validSubtype = validateItemInput({
+      type: 'clothes',
+      name: 'Coat',
+      fields: { subtype: 'coat' },
+    });
+    assert.equal(validSubtype.ok, true);
+
+    const legacy = validateItemInput({
+      type: 'clothes',
+      name: 'Jacket',
+      fields: { subtype: 'jacket', category: 'jacket' },
+    });
+    assert.equal(legacy.ok, true);
+    assert.equal(legacy.value.fields.subtype, 'jacket');
+
+    const stored = coerceStoredItem({
+      id: 'legacy-1',
+      type: 'clothes',
+      name: 'Navy jacket',
+      fields: { category: 'jacket', season: 'winter' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+    assert.equal(stored.fields.subtype, '');
+    assert.equal(stored.fields.category, 'jacket');
 
     const bad = validateItemInput({
       type: 'clothes',

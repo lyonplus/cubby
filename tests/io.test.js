@@ -128,6 +128,37 @@ describe('CSV export', () => {
     assert.match(row, /fridge/);
   });
 
+  it('exports clothes subtype in JSON and CSV', () => {
+    const coat = make('c1', 'Navy coat', '2026-12-01T00:00:00.000Z', {
+      type: 'clothes',
+      fields: { subtype: 'coat', owner: 'Sam', category: 'jacket', season: 'winter' },
+    });
+    const csv = serializeCsvExport([coat]);
+    const [header, row] = csv.trim().split('\n');
+    assert.match(header, /(?:^|,)subtype(?:,|$)/);
+    assert.match(row, /coat/);
+    assert.match(row, /jacket/);
+
+    const json = serializeJsonExport([coat], { exportedAt: '2026-12-24T00:00:00.000Z' });
+    const parsed = parseImportJson(json);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.items[0].fields.subtype, 'coat');
+    assert.equal(parsed.items[0].fields.category, 'jacket');
+
+    const legacy = parseImportJson(JSON.stringify([{
+      id: 'legacy-coat',
+      type: 'clothes',
+      name: 'Old coat',
+      quantity: 1,
+      fields: { category: 'jacket' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }]));
+    assert.equal(legacy.ok, true);
+    assert.equal(legacy.items[0].fields.subtype, '');
+    assert.equal(legacy.items[0].fields.category, 'jacket');
+  });
+
   it('exports household and tools items with their type-specific fields', () => {
     const umbrella = make('h1', 'Umbrella', '2026-12-01T00:00:00.000Z', {
       type: 'household',

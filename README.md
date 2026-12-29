@@ -65,7 +65,7 @@ JSON export writes `{ app, version, exportedAt, items, history }`, including tom
 
 Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 
-- **Clothes:** `owner`, `category`, `season`, `size`, `color`, `brand`
+- **Clothes:** `subtype`, `owner`, `category`, `season`, `size`, `color`, `brand`. `subtype` is optional: Coat, Shirt, Undershirt, Underwear, Pants, Socks, Shoes, Sweater, Shorts, Sleepwear, Activewear, Accessories, or Other. Sweater covers hoodies; Accessories covers hats, gloves, scarves, belts, and ties. Existing items may leave subtype blank or keep an older free-text value.
 - **Documents:** `docType`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`
 - **Electronics:** `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`
 - **Groceries:** `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createItem, expiryStatus, isExpiringOrExpired, isLowStock, softDeleteItem } from '../js/items.js';
-import { filterItems, matchesSearch, summarizeItems, uniqueLocations } from '../js/query.js';
+import { NO_LOCATION, filterItems, hasBlankClothesSubtype, matchesSearch, summarizeItems, uniqueClothesSubtypes, uniqueLocations } from '../js/query.js';
 
 const today = new Date('2026-12-24T12:00:00');
 
@@ -27,7 +27,7 @@ const inventory = [
     name: 'Navy jacket',
     location: 'Hall closet',
     notes: 'wool',
-    fields: { owner: 'Sam', category: 'jacket', season: 'winter', size: 'M', color: 'navy', brand: 'Uniqlo' },
+    fields: { subtype: 'coat', owner: 'Sam', category: 'jacket', season: 'winter', size: 'M', color: 'navy', brand: 'Uniqlo' },
   }),
   item({
     id: 'd1',
@@ -86,6 +86,7 @@ const inventory = [
 describe('search', () => {
   it('matches name, location, notes, and type-specific values', () => {
     assert.equal(matchesSearch(inventory[0], 'uniqlo'), true);
+    assert.equal(matchesSearch(inventory[0], 'coat'), true);
     assert.equal(matchesSearch(inventory[0], 'hall closet'), true);
     assert.equal(matchesSearch(inventory[0], 'wool'), true);
     assert.equal(matchesSearch(inventory[1], 'passport'), true);
@@ -124,6 +125,21 @@ describe('filters', () => {
 
     const pantry = filterItems(inventory, { location: 'Pantry' }, { today });
     assert.deepEqual(pantry.map((i) => i.id).sort(), ['g2', 'g3']);
+  });
+
+  it('filters clothes by subtype, including blank and legacy values', () => {
+    const extra = [
+      ...inventory,
+      item({ id: 'c2', type: 'clothes', name: 'Oxford shirt', fields: { subtype: 'shirt' } }),
+      item({ id: 'c3', type: 'clothes', name: 'Wool hat', fields: { category: 'hat' } }),
+      item({ id: 'c4', type: 'clothes', name: 'Old parka', fields: { subtype: 'parka' } }),
+    ];
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'coat' }, { today }).map((i) => i.id), ['c1']);
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'shirt' }, { today }).map((i) => i.id), ['c2']);
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: NO_LOCATION }, { today }).map((i) => i.id), ['c3']);
+    assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'parka' }, { today }).map((i) => i.id), ['c4']);
+    assert.deepEqual(uniqueClothesSubtypes(extra).sort(), ['coat', 'parka', 'shirt']);
+    assert.equal(hasBlankClothesSubtype(extra), true);
   });
 
   it('hides soft-deleted items by default', () => {

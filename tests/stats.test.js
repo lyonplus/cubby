@@ -28,7 +28,7 @@ const inventory = [
     name: 'Navy jacket',
     location: 'Hall closet',
     quantity: 1,
-    fields: { owner: 'Sam', category: 'jacket', season: 'winter', size: 'M', color: 'navy', brand: 'Uniqlo' },
+    fields: { subtype: 'coat', owner: 'Sam', category: 'jacket', season: 'winter', size: 'M', color: 'navy', brand: 'Uniqlo' },
   }),
   item({
     id: 'c2',
@@ -36,7 +36,7 @@ const inventory = [
     name: 'Sun hat',
     location: '',
     quantity: 2,
-    fields: { owner: 'Alex', season: 'summer' },
+    fields: { subtype: 'accessories', owner: 'Alex', season: 'summer' },
   }),
   item({
     id: 'd1',
@@ -124,7 +124,11 @@ describe('statistics calculations', () => {
   it('builds compact type-specific breakdowns when data exists', () => {
     const stats = computeStats(inventory, { today });
     const ids = stats.typeSpecific.map((group) => group.id);
-    assert.deepEqual(ids, ['clothes-owner', 'clothes-season', 'groceries-storage', 'documents-digital', 'electronics-brand']);
+    assert.deepEqual(ids, ['clothes-subtype', 'clothes-owner', 'clothes-season', 'groceries-storage', 'documents-digital', 'electronics-brand']);
+
+    const subtypes = stats.typeSpecific.find((group) => group.id === 'clothes-subtype');
+    assert.deepEqual(subtypes.rows.map((row) => row.label).sort(), ['Accessories', 'Coat']);
+    assert.equal(subtypes.filterKey, 'subtype');
 
     const owners = stats.typeSpecific.find((group) => group.id === 'clothes-owner');
     assert.deepEqual(owners.rows.map((row) => row.label).sort(), ['Alex', 'Sam']);
@@ -151,6 +155,7 @@ describe('statistics calculations', () => {
     assert.match(text, /\(No location\): 1 item, 2 units/);
     assert.match(text, /By status:/);
     assert.match(text, /Healthy \/ OK: 4 items/);
+    assert.match(text, /Clothes by subtype:/);
     assert.match(text, /Clothes by owner:/);
     assert.match(text, /Documents digital copy:/);
     assert.match(text, /Has digital copy: 1/);
@@ -164,6 +169,8 @@ describe('stats jump filters', () => {
     assert.deepEqual(filterItems(inventory, { status: 'expiring-soon' }, { today }).map((entry) => entry.id).sort(), ['d1', 'e2', 'g1']);
     assert.deepEqual(filterItems(inventory, { status: 'healthy' }, { today }).map((entry) => entry.id).sort(), ['c1', 'c2', 'e1', 'g2']);
     assert.deepEqual(filterItems(inventory, { type: 'clothes', owner: 'Sam' }, { today }).map((entry) => entry.id), ['c1']);
+    assert.deepEqual(filterItems(inventory, { type: 'clothes', subtype: 'coat' }, { today }).map((entry) => entry.id), ['c1']);
+    assert.deepEqual(filterItems(inventory, { type: 'clothes', subtype: 'accessories' }, { today }).map((entry) => entry.id), ['c2']);
     assert.deepEqual(filterItems(inventory, { type: 'groceries', storage: 'fridge' }, { today }).map((entry) => entry.id), ['g1']);
     assert.deepEqual(filterItems(inventory, { type: 'documents', digitalCopy: 'yes' }, { today }).map((entry) => entry.id), ['d1']);
     assert.deepEqual(filterItems(inventory, { type: 'electronics', brand: 'Sony' }, { today }).map((entry) => entry.id), ['e1']);
@@ -221,6 +228,7 @@ describe('household and tools statistics', () => {
 
     const ids = stats.typeSpecific.map((group) => group.id);
     assert.deepEqual(ids, [
+      'clothes-subtype',
       'clothes-owner',
       'clothes-season',
       'groceries-storage',
