@@ -77,8 +77,11 @@ describe('manifest, HTML, and service worker consistency', () => {
 
   it('precaches the app shell with a versioned cache-first worker', () => {
     assert.match(sw, /CACHE_VERSION/);
-    assert.match(sw, /cubby-shell-v12/);
+    assert.match(sw, /cubby-shell-v13/);
     assert.match(sw, /SKIP_WAITING/);
+    assert.match(sw, /cache:\s*'reload'/);
+    assert.match(sw, /self\.skipWaiting\(\)/);
+    assert.match(sw, /response\.redirected/);
     const required = [
       './index.html',
       './manifest.webmanifest',
@@ -104,6 +107,13 @@ describe('manifest, HTML, and service worker consistency', () => {
       const diskPath = asset === './' ? 'index.html' : asset.replace(/^\.\//, '');
       assert.equal(existsSync(path.join(root, diskPath)), true, `${diskPath} should exist`);
     }
+  });
+
+  it('does not require the removed subtype filter node during boot', () => {
+    const app = read('js/app.js');
+    assert.equal(html.includes('id="filter-subtype"'), false);
+    assert.equal(app.includes("els['filter-subtype']"), false);
+    assert.match(app, /els\['filter-type'\]\?\.addEventListener/);
   });
 
   it('keeps JS module imports relative', () => {

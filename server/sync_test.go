@@ -546,6 +546,19 @@ func TestStaticFilesDoNotShadowAPI(t *testing.T) {
 		t.Fatalf("manifest %d %s", res.Code, res.Header().Get("Content-Type"))
 	}
 	res = httptest.NewRecorder()
+	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/index.html", nil))
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Cubby") {
+		t.Fatalf("index.html %d %s", res.Code, res.Body.String())
+	}
+	if res.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("index.html cache-control %q", res.Header().Get("Cache-Control"))
+	}
+	res = httptest.NewRecorder()
+	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/sw.js", nil))
+	if res.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("sw.js cache-control %q", res.Header().Get("Cache-Control"))
+	}
+	res = httptest.NewRecorder()
 	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"db":"ok"`) || strings.Contains(res.Body.String(), "STATIC") {
 		t.Fatalf("health shadowed %d %s", res.Code, res.Body.String())

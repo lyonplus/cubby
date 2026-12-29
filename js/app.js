@@ -1325,7 +1325,7 @@ function bindEvents() {
     syncFilterControls();
     renderList();
   });
-  els['filter-type'].addEventListener('change', () => {
+  els['filter-type']?.addEventListener('change', () => {
     const decoded = decodeTypeFilter(els['filter-type'].value);
     state.filters.type = decoded.type;
     state.filters.subtype = decoded.subtype;
