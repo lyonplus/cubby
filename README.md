@@ -143,7 +143,7 @@ The server stamps `createdBy` and `updatedBy` from the session and ignores clien
 
 CORS: `CORS_ALLOWED_ORIGINS` is a comma-separated list, or `*`. Leave it empty for same-origin only. The GitHub Pages origin is `https://lyonplus.github.io`. Preflight allows the `Authorization` header.
 
-`STATIC_DIR` serves the PWA from the same process. Leave it unset to run the API alone.
+`STATIC_DIR` serves the PWA from the same process. Leave it unset to run the API alone. Static responses send `Cache-Control: no-cache`, and `/index.html` is served as the file itself so a service worker update cannot mix a new page with an old script.
 
 `ADDR` defaults to `:8080`. `PORT` is used when `ADDR` is unset.
 

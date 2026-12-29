@@ -8,6 +8,8 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +50,7 @@ func Handler(cfg Config, store Store, logger *log.Logger) http.Handler {
 	mux.HandleFunc("GET /api/v1/sync", h.pull)
 	mux.HandleFunc("POST /api/v1/sync", h.push)
 	if cfg.StaticDir != "" {
-		mux.Handle("/", http.FileServer(http.Dir(cfg.StaticDir)))
+		mux.Handle("/", staticHandler(cfg.StaticDir))
 	}
 	return logRequests(logger, corsMiddleware(cfg, sessionMiddleware(h, mux)))
 }
@@ -682,6 +684,29 @@ func (s *statusWriter) Write(b []byte) (int, error) {
 	n, err := s.ResponseWriter.Write(b)
 	s.n += n
 	return n, err
+}
+
+func staticHandler(dir string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/index.html" {
+			file, err := os.Open(filepath.Join(dir, "index.html"))
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			defer file.Close()
+			info, err := file.Stat()
+			if err != nil {
+				http.Error(w, "could not read index.html", http.StatusInternalServerError)
+				return
+			}
+			http.ServeContent(w, r, "index.html", info.ModTime(), file)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 func logRequests(logger *log.Logger, next http.Handler) http.Handler {

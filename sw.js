@@ -1,5 +1,5 @@
 /* Cubby service worker — versioned cache-first app shell */
-const CACHE_VERSION = 'cubby-shell-v12';
+const CACHE_VERSION = 'cubby-shell-v13';
 const APP_SHELL = [
   './',
   './index.html',
@@ -33,10 +33,28 @@ function isUncachedAPI(url) {
   return false;
 }
 
+async function precacheShell() {
+  const cache = await caches.open(CACHE_VERSION);
+  await Promise.all(APP_SHELL.map(async (path) => {
+    const url = scopedUrl(path);
+    /* Bypass the HTTP cache so install cannot mix a new index.html with an old app.js. */
+    const response = await fetch(url, { cache: 'reload', redirect: 'follow' });
+    if (!response.ok) {
+      throw new Error(`Precache failed for ${path}: ${response.status}`);
+    }
+    /* Store a plain 200 even if the host redirected /index.html to /. */
+    const body = await response.blob();
+    const headers = new Headers(response.headers);
+    await cache.put(url, new Response(body, {
+      status: 200,
+      statusText: 'OK',
+      headers,
+    }));
+  }));
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL.map(scopedUrl))),
-  );
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -71,7 +89,7 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
+          if (response && response.ok && response.type === 'basic' && !response.redirected) {
             const copy = response.clone();
             caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
           }
@@ -79,7 +97,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           if (request.mode === 'navigate') {
-            return caches.match(scopedUrl('./index.html'));
+            return caches.match(scopedUrl('./'));
           }
           return caches.match(request);
         });
