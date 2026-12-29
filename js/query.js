@@ -1,4 +1,4 @@
-import { fieldValuesForSearch } from './schema.js';
+import { fieldValuesForSearch, typeUsesSubtype } from './schema.js';
 import { expiryStatus, isExpiringOrExpired, isLive, isLowStock, liveItems } from './items.js';
 
 export function itemSearchText(item) {
@@ -30,18 +30,31 @@ export function hasBlankLocation(items) {
   return liveItems(items).some((item) => !String(item.location || '').trim());
 }
 
-export function uniqueClothesSubtypes(items) {
+export function uniqueSubtypes(items, type) {
   const set = new Set();
   for (const item of liveItems(items)) {
-    if (item.type !== 'clothes') continue;
+    if (type && item.type !== type) continue;
+    if (!typeUsesSubtype(item.type)) continue;
     const subtype = String(item.fields?.subtype || '').trim();
     if (subtype) set.add(subtype);
   }
   return [...set];
 }
 
+export function hasBlankSubtype(items, type) {
+  return liveItems(items).some((item) => {
+    if (type && item.type !== type) return false;
+    if (!typeUsesSubtype(item.type)) return false;
+    return !String(item.fields?.subtype || '').trim();
+  });
+}
+
+export function uniqueClothesSubtypes(items) {
+  return uniqueSubtypes(items, 'clothes');
+}
+
 export function hasBlankClothesSubtype(items) {
-  return liveItems(items).some((item) => item.type === 'clothes' && !String(item.fields?.subtype || '').trim());
+  return hasBlankSubtype(items, 'clothes');
 }
 
 export function emptyFilters() {

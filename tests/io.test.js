@@ -159,6 +159,37 @@ describe('CSV export', () => {
     assert.equal(legacy.items[0].fields.category, 'jacket');
   });
 
+  it('exports documents subtype in JSON and CSV', () => {
+    const passport = make('d1', 'Passport', '2026-12-01T00:00:00.000Z', {
+      type: 'documents',
+      fields: { subtype: 'id', docType: 'id', holder: 'Alex' },
+    });
+    const csv = serializeCsvExport([passport]);
+    const [header, row] = csv.trim().split('\n');
+    assert.match(header, /(?:^|,)subtype(?:,|$)/);
+    assert.match(row, /(?:^|,)id(?:,|$)/);
+    assert.match(row, /Alex/);
+
+    const json = serializeJsonExport([passport], { exportedAt: '2026-12-24T00:00:00.000Z' });
+    const parsed = parseImportJson(json);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.items[0].fields.subtype, 'id');
+    assert.equal(parsed.items[0].fields.docType, 'id');
+
+    const legacy = parseImportJson(JSON.stringify([{
+      id: 'legacy-doc',
+      type: 'documents',
+      name: 'Passport',
+      quantity: 1,
+      fields: { docType: 'id', holder: 'Alex' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }]));
+    assert.equal(legacy.ok, true);
+    assert.equal(legacy.items[0].fields.subtype, '');
+    assert.equal(legacy.items[0].fields.docType, 'id');
+  });
+
   it('exports household and tools items with their type-specific fields', () => {
     const umbrella = make('h1', 'Umbrella', '2026-12-01T00:00:00.000Z', {
       type: 'household',

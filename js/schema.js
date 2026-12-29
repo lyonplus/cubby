@@ -22,6 +22,52 @@ export const CLOTHES_SUBTYPES = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Optional documents subtypes, in picker order. Hints describe typical Canadian household papers. */
+export const DOCUMENTS_SUBTYPES = [
+  { value: 'id', label: 'ID', hint: 'passport, driver\'s licence, PR card, citizenship card, health card, birth certificate' },
+  { value: 'tax', label: 'Tax', hint: 'T4s, NOAs, returns, receipts' },
+  { value: 'financial', label: 'Financial', hint: 'bank and investment statements, RRSP/TFSA records' },
+  { value: 'insurance', label: 'Insurance', hint: 'home, auto, life' },
+  { value: 'property', label: 'Property', hint: 'deed, mortgage, lease, home warranty' },
+  { value: 'vehicle', label: 'Vehicle', hint: 'ownership, registration, lease agreement' },
+  { value: 'medical', label: 'Medical', hint: 'records, prescriptions, vaccination records' },
+  { value: 'education', label: 'Education', hint: 'diplomas, transcripts, report cards' },
+  { value: 'employment', label: 'Employment', hint: 'offer letters, pay stubs, contracts, records of employment' },
+  { value: 'legal', label: 'Legal', hint: 'will, power of attorney, marriage certificate' },
+  { value: 'receipts-warranties', label: 'Receipts / warranties' },
+  { value: 'manuals', label: 'Manuals' },
+  { value: 'utilities-bills', label: 'Utilities / bills' },
+  { value: 'other', label: 'Other' },
+];
+
+/**
+ * Per-type optional subtype lists. Add a type here and attach subtypeField(type)
+ * to that type's schema so the form, filter, stats, and export pick it up.
+ */
+export const TYPE_SUBTYPES = {
+  clothes: CLOTHES_SUBTYPES,
+  documents: DOCUMENTS_SUBTYPES,
+};
+
+export function typeUsesSubtype(type) {
+  return Array.isArray(TYPE_SUBTYPES[type]) && TYPE_SUBTYPES[type].length > 0;
+}
+
+export function subtypesForType(type) {
+  return TYPE_SUBTYPES[type] || [];
+}
+
+export function subtypeField(type) {
+  return {
+    key: 'subtype',
+    label: 'Subtype',
+    kind: 'select',
+    picker: 'chips',
+    allowLegacy: true,
+    options: subtypesForType(type),
+  };
+}
+
 export const BASE_FIELDS = [
   { key: 'name', label: 'Name', kind: 'text', required: true, autocomplete: 'off' },
   { key: 'type', label: 'Type', kind: 'select', required: true, options: ITEM_TYPES.map((value) => ({ value, label: titleCase(value) })) },
@@ -35,14 +81,7 @@ export const TYPE_SCHEMAS = {
     id: 'clothes',
     label: 'Clothes',
     fields: [
-      {
-        key: 'subtype',
-        label: 'Subtype',
-        kind: 'select',
-        picker: 'chips',
-        allowLegacy: true,
-        options: CLOTHES_SUBTYPES,
-      },
+      subtypeField('clothes'),
       { key: 'owner', label: 'Owner', kind: 'text' },
       { key: 'category', label: 'Category', kind: 'text', placeholder: 'jacket, shirt, pants, shoes' },
       {
@@ -65,6 +104,7 @@ export const TYPE_SCHEMAS = {
     id: 'documents',
     label: 'Documents',
     fields: [
+      subtypeField('documents'),
       {
         key: 'docType',
         label: 'Document type',

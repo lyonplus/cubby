@@ -1,11 +1,12 @@
 import {
   BASE_FIELDS,
-  CLOTHES_SUBTYPES,
   TYPE_SCHEMAS,
   detailTypeFields,
   formatQuantityLabel,
   optionLabel,
+  subtypesForType,
   typeFields,
+  typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
   validateItemInput,
@@ -27,11 +28,11 @@ import {
   emptyFilters,
   filterItems,
   filtersAreActive,
-  hasBlankClothesSubtype,
   hasBlankLocation,
+  hasBlankSubtype,
   sortItems,
-  uniqueClothesSubtypes,
   uniqueLocations,
+  uniqueSubtypes,
 } from './query.js';
 import { computeStats, statsSummaryText } from './stats.js';
 import { openDb, wrapIndexedDb } from './db.js';
@@ -193,6 +194,7 @@ function fieldControl(field, value) {
       button.className = 'chip-pick';
       button.dataset.value = option.value;
       button.textContent = option.label;
+      if (option.hint) button.title = option.hint;
       picker.append(button);
     }
     const syncPressed = () => {
@@ -466,7 +468,8 @@ function extraFilterBits() {
 function refreshSubtypeFilter() {
   const wrap = els['filter-subtype-wrap'];
   const select = els['filter-subtype'];
-  const show = state.filters.type === 'clothes';
+  const type = state.filters.type;
+  const show = typeUsesSubtype(type);
   wrap.hidden = !show;
   if (!show) {
     if (state.filters.subtype) state.filters.subtype = '';
@@ -480,8 +483,9 @@ function refreshSubtypeFilter() {
   }
 
   const current = state.filters.subtype;
-  const known = new Set(CLOTHES_SUBTYPES.map((option) => option.value));
-  const extras = uniqueClothesSubtypes(state.items).filter((value) => !known.has(value));
+  const options = subtypesForType(type);
+  const known = new Set(options.map((option) => option.value));
+  const extras = uniqueSubtypes(state.items, type).filter((value) => !known.has(value));
   extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 
   select.replaceChildren();
@@ -489,10 +493,11 @@ function refreshSubtypeFilter() {
   all.value = '';
   all.textContent = 'All subtypes';
   select.append(all);
-  for (const option of CLOTHES_SUBTYPES) {
+  for (const option of options) {
     const entry = document.createElement('option');
     entry.value = option.value;
     entry.textContent = option.label;
+    if (option.hint) entry.title = option.hint;
     select.append(entry);
   }
   for (const value of extras) {
@@ -501,7 +506,7 @@ function refreshSubtypeFilter() {
     entry.textContent = value;
     select.append(entry);
   }
-  if (hasBlankClothesSubtype(state.items) || current === NO_LOCATION) {
+  if (hasBlankSubtype(state.items, type) || current === NO_LOCATION) {
     const blank = document.createElement('option');
     blank.value = NO_LOCATION;
     blank.textContent = '(No subtype)';
@@ -544,8 +549,10 @@ function itemMeta(item) {
   const bits = [];
   if (item.location) bits.push(item.location);
   bits.push(formatQuantityLabel(item));
+  if (typeUsesSubtype(item.type) && item.fields?.subtype) {
+    bits.push(optionLabel(item.type, 'subtype', item.fields.subtype) || item.fields.subtype);
+  }
   if (item.type === 'clothes') {
-    if (item.fields?.subtype) bits.push(optionLabel(item.type, 'subtype', item.fields.subtype) || item.fields.subtype);
     if (item.fields?.category) bits.push(item.fields.category);
     if (item.fields?.size) bits.push(`Size ${item.fields.size}`);
     if (item.fields?.owner) bits.push(item.fields.owner);
@@ -1174,7 +1181,7 @@ function bindEvents() {
   });
   els['filter-type'].addEventListener('change', () => {
     state.filters.type = els['filter-type'].value;
-    if (state.filters.type !== 'clothes') state.filters.subtype = '';
+    state.filters.subtype = '';
     syncFilterControls();
     renderList();
   });

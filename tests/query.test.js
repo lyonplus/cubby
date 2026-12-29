@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createItem, expiryStatus, isExpiringOrExpired, isLowStock, softDeleteItem } from '../js/items.js';
-import { NO_LOCATION, filterItems, hasBlankClothesSubtype, matchesSearch, summarizeItems, uniqueClothesSubtypes, uniqueLocations } from '../js/query.js';
+import { NO_LOCATION, filterItems, hasBlankClothesSubtype, hasBlankSubtype, matchesSearch, summarizeItems, uniqueClothesSubtypes, uniqueLocations, uniqueSubtypes } from '../js/query.js';
 
 const today = new Date('2026-12-24T12:00:00');
 
@@ -140,6 +140,20 @@ describe('filters', () => {
     assert.deepEqual(filterItems(extra, { type: 'clothes', subtype: 'parka' }, { today }).map((i) => i.id), ['c4']);
     assert.deepEqual(uniqueClothesSubtypes(extra).sort(), ['coat', 'parka', 'shirt']);
     assert.equal(hasBlankClothesSubtype(extra), true);
+  });
+
+  it('filters documents by subtype, including blank and legacy values', () => {
+    const extra = [
+      ...inventory,
+      item({ id: 'd3', type: 'documents', name: 'T4 slip', fields: { subtype: 'tax', docType: 'tax' } }),
+      item({ id: 'd4', type: 'documents', name: 'Old folder', fields: { subtype: 'binder', docType: 'other' } }),
+    ];
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'tax' }, { today }).map((i) => i.id), ['d3']);
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: NO_LOCATION }, { today }).map((i) => i.id).sort(), ['d1', 'd2']);
+    assert.deepEqual(filterItems(extra, { type: 'documents', subtype: 'binder' }, { today }).map((i) => i.id), ['d4']);
+    assert.deepEqual(uniqueSubtypes(extra, 'documents').sort(), ['binder', 'tax']);
+    assert.equal(hasBlankSubtype(extra, 'documents'), true);
+    assert.equal(matchesSearch(extra.find((entry) => entry.id === 'd3'), 'tax'), true);
   });
 
   it('hides soft-deleted items by default', () => {

@@ -1,4 +1,4 @@
-import { ITEM_TYPES, TYPE_SCHEMAS, optionLabel, titleCase } from './schema.js';
+import { ITEM_TYPES, TYPE_SCHEMAS, optionLabel, titleCase, typeUsesSubtype } from './schema.js';
 import { expiryStatus, isExpiringOrExpired, isLowStock, liveItems } from './items.js';
 import { NO_LOCATION } from './query.js';
 
@@ -52,7 +52,9 @@ export function computeStats(items, { today = new Date() } = {}) {
     healthy: { key: 'healthy', label: 'Healthy / OK', count: 0, quantity: 0 },
   };
 
-  const clothesSubtype = new Map();
+  const subtypeBuckets = Object.fromEntries(
+    ITEM_TYPES.filter((type) => typeUsesSubtype(type)).map((type) => [type, new Map()]),
+  );
   const clothesOwner = new Map();
   const clothesSeason = new Map();
   const groceryStorage = new Map();
@@ -109,10 +111,13 @@ export function computeStats(items, { today = new Date() } = {}) {
       status.healthy.quantity += qty;
     }
 
+    if (typeUsesSubtype(item.type) && subtypeBuckets[item.type]) {
+      const subtype = fieldBucket(item, 'subtype', '(No subtype)');
+      bump(subtypeBuckets[item.type], subtype.key, subtype.label, qty);
+    }
+
     if (item.type === 'clothes') {
       clothesCount += 1;
-      const subtype = fieldBucket(item, 'subtype', '(No subtype)');
-      bump(clothesSubtype, subtype.key, subtype.label, qty);
       const owner = fieldBucket(item, 'owner', '(No owner)');
       bump(clothesOwner, owner.key, owner.label, qty);
       const season = fieldBucket(item, 'season', '(No season)');
@@ -141,14 +146,19 @@ export function computeStats(items, { today = new Date() } = {}) {
   }
 
   const typeSpecific = [];
-  if (clothesCount) {
+  const pushSubtypeBreakdown = (type) => {
+    if (!typeUsesSubtype(type) || !subtypeBuckets[type]?.size) return;
     typeSpecific.push({
-      id: 'clothes-subtype',
-      title: 'Clothes by subtype',
+      id: `${type}-subtype`,
+      title: `${TYPE_SCHEMAS[type].label} by subtype`,
       filterKey: 'subtype',
-      type: 'clothes',
-      rows: sortedBuckets(clothesSubtype, { byCount: true }),
+      type,
+      rows: sortedBuckets(subtypeBuckets[type], { byCount: true }),
     });
+  };
+
+  if (clothesCount) {
+    pushSubtypeBreakdown('clothes');
     typeSpecific.push({
       id: 'clothes-owner',
       title: 'Clothes by owner',
@@ -174,6 +184,7 @@ export function computeStats(items, { today = new Date() } = {}) {
     });
   }
   if (documentsCount) {
+    pushSubtypeBreakdown('documents');
     typeSpecific.push({
       id: 'documents-digital',
       title: 'Documents digital copy',
