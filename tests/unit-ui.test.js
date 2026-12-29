@@ -24,7 +24,7 @@ describe('quantity and unit form placement', () => {
     assert.match(app, /for \(const field of detailTypeFields\(type\)\)/);
     assert.equal(app.includes("els['type-fields'].append(fieldControl(field, values[field.key]))") && app.includes('schema.fields'), false);
     assert.match(app, /syncUnitField\(form\.elements\.type\.value, item\?\.fields\?\.unit \|\| ''\)/);
-    assert.match(app, /syncUnitField\(type, ''\)/);
+    assert.match(app, /syncUnitField\(nextType, ''\)/);
   });
 
   it('shows the inline unit input only for types that use units', () => {

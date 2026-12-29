@@ -626,7 +626,45 @@ dialog::backdrop {
 }
 .field-check input { width: 22px; min-height: 22px; }
 
-.field-chips { grid-column: 1 / -1; }
+.field-type-picker { grid-column: 1 / -1; }
+.type-picker {
+  display: grid;
+  gap: 10px;
+}
+.type-group {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 10px 10px;
+  background: var(--bg);
+}
+.type-group-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.type-group > summary.type-group-title {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+.type-group > summary.type-group-title::-webkit-details-marker { display: none; }
+.type-group > summary.type-group-title::after {
+  content: "▸";
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+.type-group[open] > summary.type-group-title::after { content: "▾"; }
+.type-group-plain .type-group-title {
+  min-height: 0;
+  padding: 4px 0 8px;
+  cursor: default;
+}
+.type-group .chip-picker { margin-top: 4px; }
 .chip-picker {
   display: flex;
   flex-wrap: wrap;
@@ -830,7 +868,19 @@ table.stats tr.tap:active { background: #efe6d8; }
   }
 
   .filters { grid-template-columns: repeat(3, 1fr); }
-  .filters:has(#filter-subtype-wrap:not([hidden])) { grid-template-columns: repeat(4, 1fr); }
+  .type-group {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .type-group > summary.type-group-title {
+    min-height: 0;
+    padding: 2px 0 6px;
+    pointer-events: none;
+  }
+  .type-group > summary.type-group-title::after,
+  .type-group[open] > summary.type-group-title::after { content: none; }
+  .type-group-plain .type-group-title { padding: 2px 0 6px; }
 
   .item-list { grid-template-columns: 1fr 1fr; }
 
