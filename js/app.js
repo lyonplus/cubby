@@ -1,11 +1,16 @@
 import {
   BASE_FIELDS,
+  ITEM_TYPES,
   TYPE_SCHEMAS,
   detailTypeFields,
   formatQuantityLabel,
+  genericSubtypeLabel,
+  isKnownSubtype,
   optionLabel,
   subtypesForType,
   typeFields,
+  typePickerChoiceMatches,
+  typePickerGroups,
   typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
@@ -84,8 +89,6 @@ function cacheElements() {
     'update-banner',
     'search',
     'filter-type',
-    'filter-subtype-wrap',
-    'filter-subtype',
     'filter-location',
     'filter-status',
     'filter-summary',
@@ -152,11 +155,10 @@ function downloadFile(filename, contents, mime) {
 
 function fieldControl(field, value) {
   const id = `field-${field.key}`;
-  const chips = field.kind === 'select' && field.picker === 'chips';
-  const wrap = document.createElement(chips ? 'div' : 'label');
+  const wrap = document.createElement('label');
   wrap.className = `field field-${field.kind}`;
   wrap.dataset.field = field.key;
-  if (!chips) wrap.htmlFor = id;
+  wrap.htmlFor = id;
 
   const caption = document.createElement('span');
   caption.className = 'field-label';
@@ -168,52 +170,6 @@ function fieldControl(field, value) {
     input = document.createElement('textarea');
     input.rows = 3;
     input.value = value ?? '';
-  } else if (field.kind === 'select' && field.picker === 'chips') {
-    wrap.classList.add('field-chips');
-    input = document.createElement('input');
-    input.type = 'hidden';
-    input.value = value ?? '';
-    const picker = document.createElement('div');
-    picker.className = 'chip-picker';
-    picker.setAttribute('role', 'group');
-    picker.setAttribute('aria-label', field.label);
-    const options = [...(field.options || [])];
-    const current = String(value ?? '').trim();
-    if (current && !options.some((option) => option.value === current)) {
-      options.push({ value: current, label: current });
-    }
-    const none = document.createElement('button');
-    none.type = 'button';
-    none.className = 'chip-pick';
-    none.dataset.value = '';
-    none.textContent = 'None';
-    picker.append(none);
-    for (const option of options) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'chip-pick';
-      button.dataset.value = option.value;
-      button.textContent = option.label;
-      if (option.hint) button.title = option.hint;
-      picker.append(button);
-    }
-    const syncPressed = () => {
-      for (const button of picker.querySelectorAll('.chip-pick')) {
-        button.setAttribute('aria-pressed', button.dataset.value === input.value ? 'true' : 'false');
-      }
-    };
-    picker.addEventListener('click', (event) => {
-      const button = event.target.closest('.chip-pick');
-      if (!button) return;
-      const next = button.dataset.value;
-      input.value = next && input.value === next ? '' : next;
-      syncPressed();
-    });
-    syncPressed();
-    wrap.append(picker, input);
-    input.id = id;
-    input.name = field.key;
-    return wrap;
   } else if (field.kind === 'select') {
     input = document.createElement('select');
     const blank = document.createElement('option');
@@ -289,6 +245,181 @@ function syncUnitField(type, value = '') {
   }
 }
 
+function typeChoiceButton(choice, { legacy = false } = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'chip-pick';
+  button.dataset.type = choice.type;
+  button.dataset.subtype = choice.subtype ?? '';
+  button.dataset.generic = choice.generic ? 'true' : 'false';
+  if (legacy) button.dataset.legacy = 'true';
+  button.textContent = choice.label;
+  if (choice.hint) button.title = choice.hint;
+  button.setAttribute('aria-pressed', 'false');
+  return button;
+}
+
+function typePickerIsWide() {
+  return window.matchMedia('(min-width: 720px)').matches;
+}
+
+function syncTypePickerOpen(type) {
+  const picker = document.getElementById('type-picker');
+  if (!picker) return;
+  const wide = typePickerIsWide();
+  for (const group of picker.querySelectorAll('details.type-group')) {
+    group.open = wide || group.dataset.type === type;
+  }
+}
+
+function syncTypePickerPressed() {
+  const form = els['item-form'];
+  const type = String(form?.elements?.type?.value || '');
+  const subtype = String(form?.elements?.subtype?.value || '').trim();
+  const picker = document.getElementById('type-picker');
+  if (!picker) return;
+  for (const button of picker.querySelectorAll('.chip-pick')) {
+    const choice = {
+      type: button.dataset.type,
+      subtype: button.dataset.subtype || '',
+      generic: button.dataset.generic === 'true',
+    };
+    const selected = button.dataset.legacy === 'true'
+      ? choice.type === type && choice.subtype === subtype
+      : typePickerChoiceMatches(choice, type, subtype);
+    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+}
+
+function ensureLegacySubtypeChoice(type, subtype) {
+  const picker = document.getElementById('type-picker');
+  if (!picker) return;
+  for (const button of picker.querySelectorAll('.chip-pick[data-legacy="true"]')) {
+    button.remove();
+  }
+  const current = String(subtype || '').trim();
+  if (!typeUsesSubtype(type) || !current || isKnownSubtype(type, current)) return;
+  const group = picker.querySelector(`.chip-picker[data-type="${CSS.escape(type)}"]`);
+  if (!group) return;
+  const generic = group.querySelector('.chip-pick[data-generic="true"]');
+  const button = typeChoiceButton({ type, subtype: current, label: current, generic: false }, { legacy: true });
+  if (generic) group.insertBefore(button, generic);
+  else group.append(button);
+}
+
+function setTypePicker(type, subtype = '', { expand = true } = {}) {
+  const form = els['item-form'];
+  const nextType = ITEM_TYPES.includes(type) ? type : 'clothes';
+  const nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
+  if (form.elements.type) form.elements.type.value = nextType;
+  if (form.elements.subtype) form.elements.subtype.value = nextSubtype;
+  ensureLegacySubtypeChoice(nextType, nextSubtype);
+  syncTypePickerPressed();
+  if (expand) syncTypePickerOpen(nextType);
+}
+
+function applyTypeChoice(type, subtype) {
+  const form = els['item-form'];
+  const previousType = String(form.elements.type?.value || '');
+  const previousSubtype = String(form.elements.subtype?.value || '');
+  const nextType = ITEM_TYPES.includes(type) ? type : previousType || 'clothes';
+  let nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
+  if (
+    typeUsesSubtype(nextType)
+    && nextSubtype === ''
+    && previousType === nextType
+    && previousSubtype
+    && !isKnownSubtype(nextType, previousSubtype)
+  ) {
+    // Keep an unknown legacy subtype when the generic "(other)" choice is used.
+    nextSubtype = previousSubtype;
+  }
+  const typeChanged = nextType !== previousType;
+  setTypePicker(nextType, nextSubtype, { expand: true });
+  if (typeChanged) {
+    renderTypeFields(nextType, {});
+    syncUnitField(nextType, '');
+  }
+}
+
+function typePickerControl() {
+  const wrap = document.createElement('div');
+  wrap.className = 'field field-type-picker';
+  wrap.dataset.field = 'type';
+
+  const caption = document.createElement('span');
+  caption.className = 'field-label';
+  caption.id = 'type-picker-label';
+  caption.textContent = 'Type *';
+  wrap.append(caption);
+
+  const picker = document.createElement('div');
+  picker.id = 'type-picker';
+  picker.className = 'type-picker';
+  picker.setAttribute('role', 'group');
+  picker.setAttribute('aria-labelledby', 'type-picker-label');
+
+  const otherChoices = [];
+  for (const group of typePickerGroups()) {
+    if (!group.grouped) {
+      otherChoices.push(...group.choices);
+      continue;
+    }
+    const details = document.createElement('details');
+    details.className = 'type-group';
+    details.dataset.type = group.type;
+    details.open = true;
+    const summary = document.createElement('summary');
+    summary.className = 'type-group-title';
+    summary.textContent = group.label;
+    const chips = document.createElement('div');
+    chips.className = 'chip-picker';
+    chips.dataset.type = group.type;
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', group.label);
+    for (const choice of group.choices) chips.append(typeChoiceButton(choice));
+    details.append(summary, chips);
+    picker.append(details);
+  }
+
+  if (otherChoices.length) {
+    const other = document.createElement('div');
+    other.className = 'type-group type-group-plain';
+    const heading = document.createElement('p');
+    heading.className = 'type-group-title';
+    heading.textContent = 'Other types';
+    const chips = document.createElement('div');
+    chips.className = 'chip-picker';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Other types');
+    for (const choice of otherChoices) chips.append(typeChoiceButton(choice));
+    other.append(heading, chips);
+    picker.append(other);
+  }
+
+  picker.addEventListener('click', (event) => {
+    const button = event.target.closest('.chip-pick');
+    if (!button) return;
+    applyTypeChoice(button.dataset.type, button.dataset.subtype || '');
+  });
+
+  const typeInput = document.createElement('input');
+  typeInput.type = 'hidden';
+  typeInput.id = 'field-type';
+  typeInput.name = 'type';
+  typeInput.value = 'clothes';
+  typeInput.required = true;
+
+  const subtypeInput = document.createElement('input');
+  subtypeInput.type = 'hidden';
+  subtypeInput.id = 'field-subtype';
+  subtypeInput.name = 'subtype';
+  subtypeInput.value = '';
+
+  wrap.append(picker, typeInput, subtypeInput);
+  return wrap;
+}
+
 function renderTypeFields(type, values = {}) {
   els['type-fields'].replaceChildren();
   const schema = TYPE_SCHEMAS[type];
@@ -309,6 +440,7 @@ function readForm() {
   const fields = {};
   for (const field of typeFields(type)) {
     if (field.kind === 'boolean') fields[field.key] = form.elements[field.key]?.checked || false;
+    else if (field.key === 'subtype') fields[field.key] = form.elements.subtype?.value ?? data.get('subtype') ?? '';
     else fields[field.key] = data.get(field.key);
   }
   return {
@@ -327,10 +459,10 @@ function fillForm(item) {
   els['form-errors'].hidden = true;
   els['form-errors'].textContent = '';
   form.elements.name.value = item?.name || '';
-  form.elements.type.value = item?.type || 'clothes';
   form.elements.location.value = item?.location || '';
   form.elements.quantity.value = item?.quantity ?? 1;
   form.elements.notes.value = item?.notes || '';
+  setTypePicker(item?.type || 'clothes', item?.fields?.subtype || '');
   renderTypeFields(form.elements.type.value, item?.fields || {});
   syncUnitField(form.elements.type.value, item?.fields?.unit || '');
 }
@@ -465,64 +597,87 @@ function extraFilterBits() {
   return bits;
 }
 
-function refreshSubtypeFilter() {
-  const wrap = els['filter-subtype-wrap'];
-  const select = els['filter-subtype'];
-  const type = state.filters.type;
-  const show = typeUsesSubtype(type);
-  wrap.hidden = !show;
-  if (!show) {
-    if (state.filters.subtype) state.filters.subtype = '';
-    select.replaceChildren();
-    const all = document.createElement('option');
-    all.value = '';
-    all.textContent = 'All subtypes';
-    select.append(all);
-    select.value = '';
-    return;
-  }
+function encodeTypeFilter(type, subtype = '') {
+  if (!type) return '';
+  if (!subtype) return type;
+  return `${type}::${subtype}`;
+}
 
-  const current = state.filters.subtype;
-  const options = subtypesForType(type);
-  const known = new Set(options.map((option) => option.value));
-  const extras = uniqueSubtypes(state.items, type).filter((value) => !known.has(value));
-  extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+function decodeTypeFilter(value) {
+  const raw = String(value || '');
+  if (!raw) return { type: '', subtype: '' };
+  const splitAt = raw.indexOf('::');
+  if (splitAt === -1) return { type: raw, subtype: '' };
+  return { type: raw.slice(0, splitAt), subtype: raw.slice(splitAt + 2) };
+}
 
+function refreshTypeFilter() {
+  const select = els['filter-type'];
+  const current = encodeTypeFilter(state.filters.type, state.filters.subtype);
   select.replaceChildren();
+
   const all = document.createElement('option');
   all.value = '';
-  all.textContent = 'All subtypes';
+  all.textContent = 'All types';
   select.append(all);
-  for (const option of options) {
-    const entry = document.createElement('option');
-    entry.value = option.value;
-    entry.textContent = option.label;
-    if (option.hint) entry.title = option.hint;
-    select.append(entry);
+
+  for (const group of typePickerGroups()) {
+    if (!group.grouped) {
+      const option = document.createElement('option');
+      option.value = group.type;
+      option.textContent = group.label;
+      select.append(option);
+      continue;
+    }
+
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group.label;
+    const allOfType = document.createElement('option');
+    allOfType.value = group.type;
+    allOfType.textContent = `All ${group.label.toLowerCase()}`;
+    optgroup.append(allOfType);
+
+    for (const choice of group.choices) {
+      if (choice.generic) continue;
+      const option = document.createElement('option');
+      option.value = encodeTypeFilter(choice.type, choice.subtype);
+      option.textContent = choice.label;
+      if (choice.hint) option.title = choice.hint;
+      optgroup.append(option);
+    }
+
+    const known = new Set(subtypesForType(group.type).map((option) => option.value));
+    const extras = uniqueSubtypes(state.items, group.type).filter((value) => !known.has(value));
+    extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    for (const value of extras) {
+      const option = document.createElement('option');
+      option.value = encodeTypeFilter(group.type, value);
+      option.textContent = value;
+      optgroup.append(option);
+    }
+
+    if (hasBlankSubtype(state.items, group.type) || (state.filters.type === group.type && state.filters.subtype === NO_LOCATION)) {
+      const blank = document.createElement('option');
+      blank.value = encodeTypeFilter(group.type, NO_LOCATION);
+      blank.textContent = genericSubtypeLabel(group.type);
+      optgroup.append(blank);
+    }
+
+    select.append(optgroup);
   }
-  for (const value of extras) {
-    const entry = document.createElement('option');
-    entry.value = value;
-    entry.textContent = value;
-    select.append(entry);
-  }
-  if (hasBlankSubtype(state.items, type) || current === NO_LOCATION) {
-    const blank = document.createElement('option');
-    blank.value = NO_LOCATION;
-    blank.textContent = '(No subtype)';
-    select.append(blank);
-  }
-  const allowed = [...select.options].map((option) => option.value);
-  select.value = allowed.includes(current) ? current : '';
-  state.filters.subtype = select.value;
+
+  const allowed = [...select.querySelectorAll('option')].map((option) => option.value);
+  select.value = allowed.includes(current) ? current : (allowed.includes(state.filters.type) ? state.filters.type : '');
+  const decoded = decodeTypeFilter(select.value);
+  state.filters.type = decoded.type;
+  state.filters.subtype = decoded.subtype;
 }
 
 function syncFilterControls() {
   els.search.value = state.filters.query;
-  els['filter-type'].value = state.filters.type;
   els['filter-status'].value = state.filters.status;
   refreshLocationSuggestions();
-  refreshSubtypeFilter();
+  refreshTypeFilter();
   const active = filtersAreActive(state.filters);
   els['btn-clear-filters'].hidden = !active;
   const extras = extraFilterBits();
@@ -1180,13 +1335,9 @@ function bindEvents() {
     renderList();
   });
   els['filter-type'].addEventListener('change', () => {
-    state.filters.type = els['filter-type'].value;
-    state.filters.subtype = '';
-    syncFilterControls();
-    renderList();
-  });
-  els['filter-subtype'].addEventListener('change', () => {
-    state.filters.subtype = els['filter-subtype'].value;
+    const decoded = decodeTypeFilter(els['filter-type'].value);
+    state.filters.type = decoded.type;
+    state.filters.subtype = decoded.subtype;
     syncFilterControls();
     renderList();
   });
@@ -1237,10 +1388,8 @@ function bindEvents() {
     els['stats-text-box'].hidden = true;
   });
 
-  els['item-form'].elements.type.addEventListener('change', () => {
-    const type = els['item-form'].elements.type.value;
-    renderTypeFields(type, {});
-    syncUnitField(type, '');
+  window.matchMedia('(min-width: 720px)').addEventListener('change', () => {
+    syncTypePickerOpen(els['item-form']?.elements?.type?.value || 'clothes');
   });
   els['item-form'].addEventListener('submit', saveForm);
   $('btn-cancel-delete').addEventListener('click', () => {
@@ -1356,7 +1505,11 @@ function buildBaseForm() {
       host.append(quantityUnitRow());
       continue;
     }
-    host.append(fieldControl(field, field.key === 'type' ? 'clothes' : ''));
+    if (field.key === 'type') {
+      host.append(typePickerControl());
+      continue;
+    }
+    host.append(fieldControl(field, ''));
   }
 }
 

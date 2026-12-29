@@ -76,7 +76,7 @@ For groceries, household, and tools, `unit` is stored in `fields.unit` and edite
 
 **Expiring soon / Expired** uses `expiryDate` (documents, groceries, household) or `warrantyUntil` (electronics, tools) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 
-Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Optional subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the chip picker, Items subtype filter, Stats breakdown, and export follow.
+Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Optional subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the New/Edit type picker, Items type filter, Stats breakdown, and export follow. The form asks for a subtype directly (Coat, Socks, ID, Tax, and so on) instead of a base type plus a second subtype step. Types without subtypes stay single choices. Clothes or documents with no subtype use **Clothes (other)** / **Documents (other)** and keep a blank or older free-text subtype until you pick a listed value.
 
 ## Sync
 

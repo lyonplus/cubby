@@ -10,12 +10,14 @@ import {
   detailTypeFields,
   emptyFields,
   formatQuantityLabel,
+  genericSubtypeLabel,
   getTypeSchema,
   normalizeItemInput,
   normalizeTypeFields,
   optionLabel,
   subtypeField,
   subtypesForType,
+  typePickerGroups,
   typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
@@ -107,6 +109,10 @@ describe('type schema registry', () => {
     assert.deepEqual(subtypeField('documents').options, DOCUMENTS_SUBTYPES);
     assert.equal(TYPE_SCHEMAS.clothes.fields[0].key, 'subtype');
     assert.equal(TYPE_SCHEMAS.documents.fields[0].key, 'subtype');
+    assert.equal(detailTypeFields('clothes').some((field) => field.key === 'subtype'), false);
+    assert.equal(detailTypeFields('documents').some((field) => field.key === 'subtype'), false);
+    assert.equal(genericSubtypeLabel('clothes'), 'Clothes (other)');
+    assert.equal(typePickerGroups().find((group) => group.type === 'clothes').choices.some((choice) => choice.label === 'Socks'), true);
   });
 
   it('defines electronics fields', () => {

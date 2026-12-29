@@ -58,8 +58,9 @@ describe('manifest, HTML, and service worker consistency', () => {
     assert.match(html, /data-tab="new"/);
     assert.match(html, /data-tab="items"/);
     assert.match(html, /data-tab="stats"/);
-    assert.match(html, /option value="household"/);
-    assert.match(html, /option value="tools"/);
+    assert.match(html, /id="filter-type"/);
+    assert.match(read('js/schema.js'), /household/);
+    assert.match(read('js/schema.js'), /tools/);
     assert.match(html, /\+ Add item/);
     assert.match(html, /Duplicate last/);
     assert.match(html, /Editing item/);
@@ -76,7 +77,7 @@ describe('manifest, HTML, and service worker consistency', () => {
 
   it('precaches the app shell with a versioned cache-first worker', () => {
     assert.match(sw, /CACHE_VERSION/);
-    assert.match(sw, /cubby-shell-v11/);
+    assert.match(sw, /cubby-shell-v12/);
     assert.match(sw, /SKIP_WAITING/);
     const required = [
       './index.html',

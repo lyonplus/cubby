@@ -68,6 +68,60 @@ export function subtypeField(type) {
   };
 }
 
+/** Generic form/filter choice for clothes or documents with no subtype. */
+export function genericSubtypeLabel(type) {
+  const label = getTypeSchema(type)?.label || titleCase(type);
+  return `${label} (other)`;
+}
+
+export function isKnownSubtype(type, subtype) {
+  const value = String(subtype || '').trim();
+  if (!value) return false;
+  return subtypesForType(type).some((option) => option.value === value);
+}
+
+/**
+ * Combined type/subtype choices for the New/Edit picker and Items filter.
+ * Types with subtypes list those subtypes plus a generic "(other)" choice.
+ * Types without subtypes appear as a single choice.
+ */
+export function typePickerGroups() {
+  return ITEM_TYPES.map((type) => {
+    const schema = TYPE_SCHEMAS[type];
+    if (!typeUsesSubtype(type)) {
+      return {
+        type,
+        label: schema.label,
+        grouped: false,
+        choices: [{ type, subtype: '', label: schema.label, generic: false }],
+      };
+    }
+    return {
+      type,
+      label: schema.label,
+      grouped: true,
+      choices: [
+        ...subtypesForType(type).map((option) => ({
+          type,
+          subtype: option.value,
+          label: option.label,
+          hint: option.hint,
+          generic: false,
+        })),
+        { type, subtype: '', label: genericSubtypeLabel(type), generic: true },
+      ],
+    };
+  });
+}
+
+export function typePickerChoiceMatches(choice, type, subtype) {
+  if (!choice || choice.type !== type) return false;
+  if (!typeUsesSubtype(type)) return true;
+  const current = String(subtype || '').trim();
+  if (choice.generic) return current === '';
+  return choice.subtype === current;
+}
+
 export const BASE_FIELDS = [
   { key: 'name', label: 'Name', kind: 'text', required: true, autocomplete: 'off' },
   { key: 'type', label: 'Type', kind: 'select', required: true, options: ITEM_TYPES.map((value) => ({ value, label: titleCase(value) })) },
@@ -235,9 +289,9 @@ export function unitFieldFor(type) {
   return typeFields(type).find((field) => field.key === 'unit') || null;
 }
 
-/** Type-specific fields shown in the details section (unit is edited next to quantity). */
+/** Type-specific fields shown in the details section (unit is edited next to quantity; subtype is chosen in the type picker). */
 export function detailTypeFields(type) {
-  return typeFields(type).filter((field) => field.key !== 'unit');
+  return typeFields(type).filter((field) => field.key !== 'unit' && field.key !== 'subtype');
 }
 
 export function formatQuantityLabel(item) {

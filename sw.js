@@ -1,5 +1,5 @@
 /* Cubby service worker — versioned cache-first app shell */
-const CACHE_VERSION = 'cubby-shell-v11';
+const CACHE_VERSION = 'cubby-shell-v12';
 const APP_SHELL = [
   './',
   './index.html',
