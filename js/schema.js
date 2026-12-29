@@ -5,6 +5,23 @@ export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries', '
 /** Types where a unit of measure belongs next to quantity. */
 export const UNIT_ITEM_TYPES = ['groceries', 'household', 'tools'];
 
+/** Optional clothes subtypes, in picker order. Sweater covers hoodies; Accessories covers hats, gloves, scarves, belts, and ties. */
+export const CLOTHES_SUBTYPES = [
+  { value: 'coat', label: 'Coat' },
+  { value: 'shirt', label: 'Shirt' },
+  { value: 'undershirt', label: 'Undershirt' },
+  { value: 'underwear', label: 'Underwear' },
+  { value: 'pants', label: 'Pants' },
+  { value: 'socks', label: 'Socks' },
+  { value: 'shoes', label: 'Shoes' },
+  { value: 'sweater', label: 'Sweater' },
+  { value: 'shorts', label: 'Shorts' },
+  { value: 'sleepwear', label: 'Sleepwear' },
+  { value: 'activewear', label: 'Activewear' },
+  { value: 'accessories', label: 'Accessories' },
+  { value: 'other', label: 'Other' },
+];
+
 export const BASE_FIELDS = [
   { key: 'name', label: 'Name', kind: 'text', required: true, autocomplete: 'off' },
   { key: 'type', label: 'Type', kind: 'select', required: true, options: ITEM_TYPES.map((value) => ({ value, label: titleCase(value) })) },
@@ -18,6 +35,14 @@ export const TYPE_SCHEMAS = {
     id: 'clothes',
     label: 'Clothes',
     fields: [
+      {
+        key: 'subtype',
+        label: 'Subtype',
+        kind: 'select',
+        picker: 'chips',
+        allowLegacy: true,
+        options: CLOTHES_SUBTYPES,
+      },
       { key: 'owner', label: 'Owner', kind: 'text' },
       { key: 'category', label: 'Category', kind: 'text', placeholder: 'jacket, shirt, pants, shoes' },
       {
@@ -271,7 +296,7 @@ export function validateItemInput(input = {}) {
   if (isItemType(normalized.type)) {
     for (const field of typeFields(normalized.type)) {
       const value = normalized.fields[field.key];
-      if (field.kind === 'select' && value && !optionValues(field).includes(value)) {
+      if (field.kind === 'select' && value && !optionValues(field).includes(value) && !field.allowLegacy) {
         errors.push({ field: field.key, message: `${field.label} is not a valid option.` });
       }
       if (field.kind === 'date' && value && !isIsoDate(value)) {

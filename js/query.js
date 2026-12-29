@@ -30,6 +30,20 @@ export function hasBlankLocation(items) {
   return liveItems(items).some((item) => !String(item.location || '').trim());
 }
 
+export function uniqueClothesSubtypes(items) {
+  const set = new Set();
+  for (const item of liveItems(items)) {
+    if (item.type !== 'clothes') continue;
+    const subtype = String(item.fields?.subtype || '').trim();
+    if (subtype) set.add(subtype);
+  }
+  return [...set];
+}
+
+export function hasBlankClothesSubtype(items) {
+  return liveItems(items).some((item) => item.type === 'clothes' && !String(item.fields?.subtype || '').trim());
+}
+
 export function emptyFilters() {
   return {
     query: '',
@@ -42,6 +56,7 @@ export function emptyFilters() {
     brand: '',
     digitalCopy: '',
     category: '',
+    subtype: '',
   };
 }
 
@@ -69,6 +84,7 @@ export function filterItems(items, filters = {}, { today = new Date() } = {}) {
     brand = '',
     digitalCopy = '',
     category = '',
+    subtype = '',
     includeDeleted = false,
   } = filters;
 
@@ -90,6 +106,7 @@ export function filterItems(items, filters = {}, { today = new Date() } = {}) {
     if (!fieldEquals(item, 'storage', storage)) return false;
     if (!fieldEquals(item, 'brand', brand)) return false;
     if (!fieldEquals(item, 'category', category)) return false;
+    if (!fieldEquals(item, 'subtype', subtype)) return false;
     if (digitalCopy === 'yes' && item.fields?.hasDigitalCopy !== true) return false;
     if (digitalCopy === 'no' && item.fields?.hasDigitalCopy === true) return false;
     if (!matchesSearch(item, query)) return false;
