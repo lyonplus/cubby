@@ -66,7 +66,7 @@ JSON export writes `{ app, version, exportedAt, items, history }`, including tom
 Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 
 - **Clothes:** `subtype`, `owner`, `category`, `season`, `size`, `color`, `brand`. `subtype` is optional: Coat, Shirt, Undershirt, Underwear, Pants, Socks, Shoes, Sweater, Shorts, Sleepwear, Activewear, Accessories, or Other. Sweater covers hoodies; Accessories covers hats, gloves, scarves, belts, and ties. Existing items may leave subtype blank or keep an older free-text value.
-- **Documents:** `docType`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`
+- **Documents:** `subtype`, `docType`, `holder`, `issueDate`, `expiryDate`, `referenceNo`, `hasDigitalCopy`. `subtype` is optional: ID, Tax, Financial, Insurance, Property, Vehicle, Medical, Education, Employment, Legal, Receipts / warranties, Manuals, Utilities / bills, or Other. Existing items may leave subtype blank or keep an older free-text value. The existing `docType` field is unchanged.
 - **Electronics:** `brand`, `model`, `serialNo`, `purchaseDate`, `warrantyUntil`, `accessories`
 - **Groceries:** `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`
 - **Household:** `category`, `brand`, `owner`, `expiryDate`, `unit`
@@ -76,7 +76,7 @@ For groceries, household, and tools, `unit` is stored in `fields.unit` and edite
 
 **Expiring soon / Expired** uses `expiryDate` (documents, groceries, household) or `warrantyUntil` (electronics, tools) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 
-Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up.
+Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Optional subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the chip picker, Items subtype filter, Stats breakdown, and export follow.
 
 ## Sync
 

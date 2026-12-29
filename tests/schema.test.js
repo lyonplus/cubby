@@ -2,8 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CLOTHES_SUBTYPES,
+  DOCUMENTS_SUBTYPES,
   ITEM_TYPES,
   TYPE_SCHEMAS,
+  TYPE_SUBTYPES,
   UNIT_ITEM_TYPES,
   detailTypeFields,
   emptyFields,
@@ -12,6 +14,9 @@ import {
   normalizeItemInput,
   normalizeTypeFields,
   optionLabel,
+  subtypeField,
+  subtypesForType,
+  typeUsesSubtype,
   typeUsesUnit,
   unitFieldFor,
   validateItemInput,
@@ -62,10 +67,46 @@ describe('type schema registry', () => {
 
   it('defines documents fields', () => {
     const keys = TYPE_SCHEMAS.documents.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['docType', 'holder', 'issueDate', 'expiryDate', 'referenceNo', 'hasDigitalCopy']);
+    assert.deepEqual(keys, ['subtype', 'docType', 'holder', 'issueDate', 'expiryDate', 'referenceNo', 'hasDigitalCopy']);
     const docType = TYPE_SCHEMAS.documents.fields.find((f) => f.key === 'docType');
     assert.deepEqual(docType.options.map((o) => o.value), ['id', 'tax', 'receipt', 'warranty', 'medical', 'manual', 'other']);
     assert.equal(optionLabel('documents', 'docType', 'id'), 'ID');
+    const subtype = TYPE_SCHEMAS.documents.fields.find((f) => f.key === 'subtype');
+    assert.equal(subtype.kind, 'select');
+    assert.equal(subtype.picker, 'chips');
+    assert.equal(subtype.allowLegacy, true);
+    assert.deepEqual(subtype.options.map((o) => o.label), [
+      'ID',
+      'Tax',
+      'Financial',
+      'Insurance',
+      'Property',
+      'Vehicle',
+      'Medical',
+      'Education',
+      'Employment',
+      'Legal',
+      'Receipts / warranties',
+      'Manuals',
+      'Utilities / bills',
+      'Other',
+    ]);
+    assert.deepEqual(DOCUMENTS_SUBTYPES.map((o) => o.value), subtype.options.map((o) => o.value));
+    assert.equal(optionLabel('documents', 'subtype', 'id'), 'ID');
+    assert.equal(optionLabel('documents', 'subtype', 'receipts-warranties'), 'Receipts / warranties');
+    assert.equal(optionLabel('documents', 'subtype', 'utilities-bills'), 'Utilities / bills');
+  });
+
+  it('registers subtypes as a per-type config', () => {
+    assert.deepEqual(Object.keys(TYPE_SUBTYPES), ['clothes', 'documents']);
+    assert.equal(typeUsesSubtype('clothes'), true);
+    assert.equal(typeUsesSubtype('documents'), true);
+    assert.equal(typeUsesSubtype('electronics'), false);
+    assert.deepEqual(subtypesForType('clothes'), CLOTHES_SUBTYPES);
+    assert.deepEqual(subtypesForType('documents'), DOCUMENTS_SUBTYPES);
+    assert.deepEqual(subtypeField('documents').options, DOCUMENTS_SUBTYPES);
+    assert.equal(TYPE_SCHEMAS.clothes.fields[0].key, 'subtype');
+    assert.equal(TYPE_SCHEMAS.documents.fields[0].key, 'subtype');
   });
 
   it('defines electronics fields', () => {
@@ -210,6 +251,44 @@ describe('field normalization and validation', () => {
     });
     assert.equal(fields.hasDigitalCopy, true);
     assert.equal(fields.referenceNo, 'A123');
+    assert.equal(fields.subtype, '');
+    assert.equal(fields.docType, 'id');
+
+    const withSubtype = normalizeTypeFields('documents', { subtype: '  tax  ', docType: 'tax' });
+    assert.equal(withSubtype.subtype, 'tax');
+    assert.equal(withSubtype.docType, 'tax');
+
+    const optional = validateItemInput({ type: 'documents', name: 'Passport' });
+    assert.equal(optional.ok, true);
+    assert.equal(optional.value.fields.subtype, '');
+
+    const validSubtype = validateItemInput({
+      type: 'documents',
+      name: 'Passport',
+      fields: { subtype: 'id', docType: 'id' },
+    });
+    assert.equal(validSubtype.ok, true);
+
+    const legacy = validateItemInput({
+      type: 'documents',
+      name: 'Old folder',
+      fields: { subtype: 'binder', docType: 'other' },
+    });
+    assert.equal(legacy.ok, true);
+    assert.equal(legacy.value.fields.subtype, 'binder');
+    assert.equal(legacy.value.fields.docType, 'other');
+
+    const stored = coerceStoredItem({
+      id: 'legacy-doc',
+      type: 'documents',
+      name: 'Passport',
+      fields: { docType: 'id', holder: 'Alex' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+    assert.equal(stored.fields.subtype, '');
+    assert.equal(stored.fields.docType, 'id');
+    assert.equal(stored.fields.holder, 'Alex');
 
     const badDate = validateItemInput({
       type: 'documents',

@@ -64,8 +64,9 @@ describe('item card quantity and unit rendering', () => {
     assert.match(metaFn, /formatQuantityLabel\(item\)/);
   });
 
-  it('shows clothes subtype on cards and the detail view', () => {
+  it('shows subtype on cards and the detail view for types that use subtypes', () => {
     const metaFn = app.slice(app.indexOf('function itemMeta'), app.indexOf('function renderList'));
+    assert.match(metaFn, /typeUsesSubtype\(item\.type\)/);
     assert.match(metaFn, /item\.fields\?\.subtype/);
     assert.match(metaFn, /optionLabel\(item\.type, 'subtype'/);
     assert.match(app, /item-detail-meta'\)\.textContent = itemMeta\(item\)/);
