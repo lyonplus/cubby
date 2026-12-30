@@ -40,7 +40,7 @@ describe('type schema registry', () => {
 
   it('defines clothes fields', () => {
     const keys = TYPE_SCHEMAS.clothes.fields.map((f) => f.key);
-    assert.deepEqual(keys, ['subtype', 'owner', 'season', 'size', 'color', 'brand', 'category']);
+    assert.deepEqual(keys, ['subtype', 'size', 'color', 'material', 'owner', 'season', 'brand', 'category']);
     assert.equal(TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'category').retired, true);
     assert.equal(detailTypeFields('clothes').some((field) => field.key === 'category'), false);
     const season = TYPE_SCHEMAS.clothes.fields.find((f) => f.key === 'season');
@@ -253,12 +253,13 @@ describe('field normalization and validation', () => {
     });
     assert.deepEqual(fields, {
       subtype: '',
-      owner: 'Sam',
-      category: 'jacket',
-      season: 'winter',
       size: 'M',
       color: 'navy',
+      material: '',
+      owner: 'Sam',
+      season: 'winter',
       brand: 'Uniqlo',
+      category: 'jacket',
     });
 
     const withSubtype = normalizeTypeFields('clothes', { subtype: '  coat  ', category: 'jacket' });

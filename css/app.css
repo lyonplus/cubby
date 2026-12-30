@@ -740,11 +740,34 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
-.type-fields { margin-top: 14px; }
+.type-fields {
+  margin-top: 14px;
+  grid-template-columns: 1fr 1fr;
+}
+.type-fields-title,
+.type-fields .form-note,
+.type-fields .field-span,
+.type-fields .field-check {
+  grid-column: 1 / -1;
+}
 .type-fields-title {
   margin: 4px 0 0;
   font-size: 0.95rem;
-  grid-column: 1 / -1;
+}
+.item-detail-fields {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 38%) 1fr;
+  gap: 6px 10px;
+  margin: 12px 0 0;
+}
+.item-detail-fields dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.item-detail-fields dd {
+  margin: 0;
 }
 
 .form-errors {
@@ -930,7 +953,8 @@ table.stats tr.tap:active { background: #efe6d8; }
   .item-list { grid-template-columns: 1fr 1fr; }
 
   .form-grid { grid-template-columns: 1fr 1fr; }
-  .field-textarea, .field:has(textarea) { grid-column: 1 / -1; }
+  .field-textarea, .field:has(textarea),
+  #base-fields .field-span { grid-column: 1 / -1; }
   #base-fields.has-unit .field[data-field="location"],
   #base-fields.has-unit .qty-unit-row {
     grid-column: 1 / -1;

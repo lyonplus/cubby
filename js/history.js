@@ -4,6 +4,7 @@
  */
 
 import { createId } from './items.js';
+import { historyFieldLabel } from './schema.js';
 
 const SHARED_KEYS = ['type', 'name', 'location', 'quantity', 'notes'];
 
@@ -177,10 +178,11 @@ export function formatChangeValue(value) {
   return String(value);
 }
 
-export function changeLines(changes) {
+export function changeLines(changes, { type } = {}) {
   return Object.entries(changes || {}).map(([key, change]) => {
     const oldValue = change && typeof change === 'object' && 'old' in change ? change.old : null;
     const newValue = change && typeof change === 'object' && 'new' in change ? change.new : change;
-    return { key, oldValue, newValue, text: `${key}: ${formatChangeValue(oldValue)} → ${formatChangeValue(newValue)}` };
+    const label = historyFieldLabel(key, type);
+    return { key, oldValue, newValue, text: `${label}: ${formatChangeValue(oldValue)} → ${formatChangeValue(newValue)}` };
   });
 }

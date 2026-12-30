@@ -2,9 +2,12 @@ import {
   BASE_FIELDS,
   ITEM_TYPES,
   TYPE_SCHEMAS,
+  cardSpecBits,
   detailTypeFields,
   effectiveSubtype,
   formatQuantityLabel,
+  itemDetailFieldRows,
+  leftoverSpecEntries,
   optionLabel,
   recentSubtypeChoices,
   retiredFieldKeys,
@@ -78,6 +81,7 @@ const state = {
   typePickerQuery: '',
   typePickerActiveIndex: 0,
   formRetiredFields: {},
+  formFieldValues: {},
 };
 
 const els = {};
@@ -449,20 +453,41 @@ function setTypePicker(type, subtype = '', { open = null } = {}) {
   syncTypePickerChrome();
 }
 
+function captureVisibleTypeFields() {
+  const form = els['item-form'];
+  if (!form) return;
+  const type = String(form.elements.type?.value || '');
+  const subtype = String(form.elements.subtype?.value || '').trim();
+  const next = { ...(state.formFieldValues || {}) };
+  for (const field of detailTypeFields(type, subtype)) {
+    const el = form.elements[field.key];
+    if (!el) continue;
+    next[field.key] = field.kind === 'boolean' ? Boolean(el.checked) : el.value;
+  }
+  if (form.elements.unit && !form.elements.unit.disabled) next.unit = form.elements.unit.value;
+  state.formFieldValues = next;
+}
+
 function applyTypeChoice(type, subtype) {
   const form = els['item-form'];
   if (!form) return;
   const previousType = String(form.elements.type?.value || '');
+  const previousSubtype = String(form.elements.subtype?.value || '').trim();
   const nextType = ITEM_TYPES.includes(type) ? type : previousType;
   const nextSubtype = typeUsesSubtype(nextType) ? String(subtype || '').trim() : '';
   const typeChanged = nextType !== previousType;
+  const subtypeChanged = nextSubtype !== previousSubtype;
+  if (!typeChanged) captureVisibleTypeFields();
   setTypePicker(nextType, nextSubtype, { open: false });
   if (typeChanged) {
+    state.formFieldValues = {};
     rememberRetiredFields({ type: nextType, fields: {} });
-    renderTypeFields(nextType, {});
+    renderTypeFields(nextType, {}, nextSubtype);
     syncUnitField(nextType, '');
     syncLegacyNote();
     syncTypePickerChrome();
+  } else if (subtypeChanged) {
+    renderTypeFields(nextType, state.formFieldValues, nextSubtype);
   }
 }
 
@@ -625,7 +650,7 @@ function typePickerControl() {
   return wrap;
 }
 
-function renderTypeFields(type, values = {}) {
+function renderTypeFields(type, values = {}, subtype = '') {
   els['type-fields'].replaceChildren();
   const schema = TYPE_SCHEMAS[type];
   if (!schema) return;
@@ -633,8 +658,19 @@ function renderTypeFields(type, values = {}) {
   heading.className = 'type-fields-title';
   heading.textContent = `${schema.label} details`;
   els['type-fields'].append(heading);
-  for (const field of detailTypeFields(type)) {
-    els['type-fields'].append(fieldControl(field, values[field.key]));
+  const currentSubtype = String(subtype || els['item-form']?.elements?.subtype?.value || '').trim();
+  const merged = { ...(state.formFieldValues || {}), ...(values || {}) };
+  for (const field of detailTypeFields(type, currentSubtype)) {
+    const control = fieldControl(field, merged[field.key]);
+    control.classList.add(field.compact ? 'field-compact' : 'field-span');
+    els['type-fields'].append(control);
+  }
+  const leftovers = leftoverSpecEntries(type, currentSubtype, merged);
+  if (leftovers.length) {
+    const note = document.createElement('p');
+    note.className = 'form-note leftover-spec-note';
+    note.textContent = `Previous specs kept: ${leftovers.map((entry) => `${entry.label} ${entry.value}`).join(', ')}`;
+    els['type-fields'].append(note);
   }
 }
 
@@ -642,15 +678,26 @@ function readForm() {
   const form = els['item-form'];
   const data = new FormData(form);
   const type = String(data.get('type') || '');
-  const fields = {};
+  captureVisibleTypeFields();
+  const fields = { ...(state.formFieldValues || {}) };
   for (const field of typeFields(type)) {
     if (field.retired) {
       fields[field.key] = state.formRetiredFields?.[field.key] ?? '';
       continue;
     }
-    if (field.kind === 'boolean') fields[field.key] = form.elements[field.key]?.checked || false;
-    else if (field.key === 'subtype') fields[field.key] = form.elements.subtype?.value ?? data.get('subtype') ?? '';
-    else fields[field.key] = data.get(field.key);
+    if (field.key === 'subtype') {
+      fields[field.key] = form.elements.subtype?.value ?? data.get('subtype') ?? '';
+      continue;
+    }
+    if (field.key === 'unit') {
+      fields[field.key] = data.get('unit');
+      continue;
+    }
+    if (field.kind === 'boolean' && form.elements[field.key]) {
+      fields[field.key] = form.elements[field.key].checked || false;
+    } else if (form.elements[field.key] && fields[field.key] == null) {
+      fields[field.key] = data.get(field.key);
+    }
   }
   return {
     name: data.get('name'),
@@ -673,9 +720,10 @@ function fillForm(item) {
   form.elements.notes.value = item?.notes || '';
   rememberRetiredFields(item);
   rememberTypePickerFallback(item);
+  state.formFieldValues = { ...(item?.fields || {}) };
   const pickerSubtype = formPickerSubtype(item);
   setTypePicker(item?.type || '', pickerSubtype, { open: !item?.type });
-  renderTypeFields(form.elements.type.value, item?.fields || {});
+  renderTypeFields(form.elements.type.value, item?.fields || {}, pickerSubtype);
   syncUnitField(form.elements.type.value, item?.fields?.unit || '');
 }
 
@@ -921,14 +969,16 @@ function itemMeta(item) {
     if (leftover) bits.push(leftover);
   }
   if (item.type === 'clothes') {
-    if (item.fields?.size) bits.push(`Size ${item.fields.size}`);
+    bits.push(...cardSpecBits(item));
     if (item.fields?.owner) bits.push(item.fields.owner);
   } else if (item.type === 'documents') {
     if (item.fields?.holder) bits.push(item.fields.holder);
+    bits.push(...cardSpecBits(item));
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
   } else if (item.type === 'electronics') {
     if (item.fields?.brand) bits.push(item.fields.brand);
     if (item.fields?.model) bits.push(item.fields.model);
+    bits.push(...cardSpecBits(item));
     if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
   } else if (item.type === 'groceries') {
     if (item.fields?.storage) bits.push(optionLabel(item.type, 'storage', item.fields.storage));
@@ -936,10 +986,13 @@ function itemMeta(item) {
   } else if (item.type === 'household') {
     if (item.fields?.brand) bits.push(item.fields.brand);
     if (item.fields?.owner) bits.push(item.fields.owner);
+    bits.push(...cardSpecBits(item));
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
   } else if (item.type === 'tools') {
     if (item.fields?.brand) bits.push(item.fields.brand);
     if (item.fields?.model) bits.push(item.fields.model);
+    bits.push(...cardSpecBits(item));
+    if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
     if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
   }
   return bits.join(' · ');
@@ -1222,6 +1275,19 @@ function openItemDetail(item) {
   const notes = document.getElementById('item-detail-notes');
   notes.hidden = !item.notes;
   notes.textContent = item.notes || '';
+  const detailFields = document.getElementById('item-detail-fields');
+  if (detailFields) {
+    const rows = itemDetailFieldRows(item);
+    detailFields.replaceChildren();
+    detailFields.hidden = rows.length === 0;
+    for (const row of rows) {
+      const dt = document.createElement('dt');
+      dt.textContent = row.label;
+      const dd = document.createElement('dd');
+      dd.textContent = row.value;
+      detailFields.append(dt, dd);
+    }
+  }
   const host = document.getElementById('item-history');
   const entries = historyForItem(state.history, item.id);
   host.replaceChildren();
@@ -1237,7 +1303,7 @@ function openItemDetail(item) {
       const head = document.createElement('strong');
       head.textContent = `${formatLocalDateTime(entry.at)} · ${historyActorLabel(entry, state.directory)} · ${entry.action}`;
       row.append(head);
-      for (const line of changeLines(entry.changes)) {
+      for (const line of changeLines(entry.changes, { type: item.type })) {
         const p = document.createElement('p');
         p.textContent = line.text;
         row.append(p);
