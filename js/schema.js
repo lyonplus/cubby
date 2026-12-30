@@ -463,6 +463,9 @@ export const TYPE_SCHEMAS = {
     label: 'Clothes',
     fields: [
       subtypeField('clothes'),
+      { key: 'size', label: 'Size', kind: 'text', compact: true },
+      { key: 'color', label: 'Color', kind: 'text', compact: true },
+      { key: 'material', label: 'Material', kind: 'text', placeholder: 'e.g. cotton, wool' },
       { key: 'owner', label: 'Owner', kind: 'text' },
       {
         key: 'season',
@@ -475,8 +478,6 @@ export const TYPE_SCHEMAS = {
           { value: 'spring-fall', label: 'Spring / fall' },
         ],
       },
-      { key: 'size', label: 'Size', kind: 'text' },
-      { key: 'color', label: 'Color', kind: 'text' },
       { key: 'brand', label: 'Brand', kind: 'text' },
       ...retiredFieldsFor('clothes'),
     ],
@@ -555,6 +556,368 @@ export const TYPE_SCHEMAS = {
   },
 };
 
+/**
+ * Optional spec fields defined once and reused across subtypes.
+ * Groceries keep `storage` (pantry / fridge / freezer); electronics capacity
+ * uses `storageCapacity` so the two keys never collide.
+ */
+export const SPEC_FIELDS = {
+  cpu: { key: 'cpu', label: 'CPU', kind: 'text', placeholder: 'e.g. Apple M2, Intel i7', compact: true },
+  ram: { key: 'ram', label: 'RAM', kind: 'text', placeholder: 'e.g. 16 GB', compact: true },
+  storageCapacity: { key: 'storageCapacity', label: 'Storage', kind: 'text', placeholder: 'e.g. 512 GB', compact: true },
+  gpu: { key: 'gpu', label: 'GPU', kind: 'text', placeholder: 'e.g. RTX 4060', compact: true },
+  screenSize: { key: 'screenSize', label: 'Screen size', kind: 'text', placeholder: 'e.g. 14 in', compact: true },
+  os: { key: 'os', label: 'OS', kind: 'text', placeholder: 'e.g. macOS, Windows 11', compact: true },
+  color: { key: 'color', label: 'Color', kind: 'text', compact: true },
+  carrier: { key: 'carrier', label: 'Carrier / unlocked', kind: 'text', placeholder: 'e.g. Unlocked, Rogers' },
+  resolution: { key: 'resolution', label: 'Resolution', kind: 'text', placeholder: 'e.g. 4K, 24 MP', compact: true },
+  refreshRate: { key: 'refreshRate', label: 'Refresh rate', kind: 'text', placeholder: 'e.g. 144 Hz', compact: true },
+  inputs: { key: 'inputs', label: 'Inputs', kind: 'text', placeholder: 'e.g. HDMI, USB-C' },
+  connection: {
+    key: 'connection',
+    label: 'Connection',
+    kind: 'select',
+    options: [
+      { value: 'wired', label: 'Wired' },
+      { value: 'bluetooth', label: 'Bluetooth' },
+      { value: 'wireless', label: 'Wireless' },
+    ],
+  },
+  wifiStandard: { key: 'wifiStandard', label: 'Wi-Fi standard', kind: 'text', placeholder: 'e.g. Wi-Fi 6', compact: true },
+  speed: { key: 'speed', label: 'Speed', kind: 'text', placeholder: 'e.g. 1 Gbps', compact: true },
+  ports: { key: 'ports', label: 'Ports', kind: 'text', placeholder: 'e.g. 4 LAN', compact: true },
+  connector: { key: 'connector', label: 'Connector', kind: 'text', placeholder: 'e.g. USB-C, Lightning' },
+  wattage: { key: 'wattage', label: 'Wattage', kind: 'text', placeholder: 'e.g. 65 W', compact: true },
+  length: { key: 'length', label: 'Length', kind: 'text', placeholder: 'e.g. 2 m', compact: true },
+  capacity: { key: 'capacity', label: 'Capacity', kind: 'text', placeholder: 'e.g. 1 TB, 1.5 L', compact: true },
+  driveType: {
+    key: 'driveType',
+    label: 'Drive type',
+    kind: 'select',
+    options: [
+      { value: 'ssd', label: 'SSD' },
+      { value: 'hdd', label: 'HDD' },
+      { value: 'flash', label: 'Flash' },
+      { value: 'sd', label: 'SD' },
+    ],
+  },
+  interface: { key: 'interface', label: 'Interface', kind: 'text', placeholder: 'e.g. NVMe, USB 3, SATA' },
+  size: { key: 'size', label: 'Size', kind: 'text', compact: true },
+  material: { key: 'material', label: 'Material', kind: 'text', placeholder: 'e.g. cotton, linen' },
+  fit: { key: 'fit', label: 'Fit', kind: 'text', placeholder: 'e.g. slim, regular', compact: true },
+  issuer: { key: 'issuer', label: 'Issuer', kind: 'text', placeholder: 'Organization' },
+  taxYear: { key: 'taxYear', label: 'Tax year', kind: 'text', placeholder: 'e.g. 2025', compact: true },
+  country: { key: 'country', label: 'Country', kind: 'text', placeholder: 'e.g. Canada', compact: true },
+  vehicle: { key: 'vehicle', label: 'Vehicle', kind: 'text', placeholder: 'e.g. Honda Civic' },
+  amount: { key: 'amount', label: 'Amount', kind: 'text', placeholder: 'e.g. 42.50', compact: true },
+  store: { key: 'store', label: 'Store', kind: 'text', placeholder: 'e.g. Costco' },
+  billingPeriod: { key: 'billingPeriod', label: 'Billing period', kind: 'text', placeholder: 'e.g. Dec 2026' },
+  volume: { key: 'volume', label: 'Size / volume', kind: 'text', placeholder: 'e.g. 500 ml', compact: true },
+  strength: { key: 'strength', label: 'Strength / dosage', kind: 'text', placeholder: 'e.g. 200 mg' },
+  form: { key: 'form', label: 'Form', kind: 'text', placeholder: 'e.g. tablet, cream', compact: true },
+  powerSource: {
+    key: 'powerSource',
+    label: 'Power source',
+    kind: 'select',
+    options: [
+      { value: 'corded', label: 'Corded' },
+      { value: 'battery', label: 'Battery' },
+    ],
+  },
+  voltage: { key: 'voltage', label: 'Voltage / battery platform', kind: 'text', placeholder: 'e.g. 18 V, 20V MAX' },
+  range: { key: 'range', label: 'Range', kind: 'text', placeholder: 'e.g. 0–25 mm, 8 m' },
+  expiryDate: { key: 'expiryDate', label: 'Expiry date', kind: 'date' },
+};
+
+/**
+ * Extra fields per subtype. Shared keys such as cpu / ram / storageCapacity
+ * are listed once in SPEC_FIELDS and reused here. Empty lists mean the
+ * subtype uses only the type's common fields.
+ */
+export const SUBTYPE_FIELD_KEYS = {
+  electronics: {
+    computer: ['cpu', 'ram', 'storageCapacity', 'gpu', 'screenSize', 'os'],
+    'tablet-watch': ['cpu', 'ram', 'storageCapacity', 'screenSize', 'os'],
+    phone: ['storageCapacity', 'ram', 'cpu', 'color', 'carrier'],
+    'monitor-tv': ['screenSize', 'resolution', 'refreshRate', 'inputs'],
+    peripherals: ['connection'],
+    audio: ['connection'],
+    camera: ['resolution', 'storageCapacity'],
+    networking: ['wifiStandard', 'speed', 'ports'],
+    'cables-chargers': ['connector', 'wattage', 'length'],
+    storage: ['capacity', 'driveType', 'interface'],
+    appliance: ['capacity', 'wattage'],
+    other: [],
+  },
+  clothes: {
+    coat: [],
+    shirt: [],
+    undershirt: [],
+    underwear: [],
+    pants: ['fit'],
+    socks: [],
+    shoes: [],
+    sweater: [],
+    shorts: ['fit'],
+    sleepwear: [],
+    activewear: [],
+    accessories: [],
+    other: [],
+  },
+  documents: {
+    id: ['issuer', 'country'],
+    tax: ['issuer', 'taxYear'],
+    financial: ['issuer'],
+    insurance: ['issuer'],
+    property: ['issuer'],
+    vehicle: ['issuer', 'vehicle'],
+    medical: ['issuer'],
+    education: ['issuer'],
+    employment: ['issuer'],
+    legal: ['issuer'],
+    'receipts-warranties': ['issuer', 'amount', 'store'],
+    manuals: ['issuer'],
+    'utilities-bills': ['issuer', 'billingPeriod', 'amount'],
+    other: ['issuer'],
+  },
+  groceries: {
+    produce: [],
+    'meat-seafood': [],
+    'dairy-eggs': [],
+    'grains-noodles': [],
+    'canned-dry': [],
+    snacks: [],
+    drinks: [],
+    'condiments-spices': [],
+    frozen: [],
+    other: [],
+  },
+  household: {
+    kitchen: ['volume'],
+    bath: [],
+    cleaning: ['volume'],
+    'personal-care': ['volume'],
+    'paper-goods': [],
+    'bedding-towels': ['size', 'color', 'material'],
+    'medicine-first-aid': ['strength', 'form'],
+    stationery: [],
+    other: [],
+  },
+  tools: {
+    'hand-tools': ['size'],
+    'power-tools': ['powerSource', 'voltage'],
+    measuring: ['range'],
+    electrical: [],
+    plumbing: ['size'],
+    'fasteners-hardware': ['size'],
+    'garden-outdoor': [],
+    safety: ['size', 'expiryDate'],
+    other: [],
+  },
+};
+
+const SIZE_PLACEHOLDERS = {
+  clothes: {
+    pants: '32x30',
+    shorts: '32',
+    shoes: 'US 9',
+    socks: 'M, 9-11',
+    accessories: 'M, one size',
+    default: 'M',
+  },
+  household: {
+    'bedding-towels': 'Queen, bath',
+  },
+  tools: {
+    'hand-tools': '10 mm',
+    plumbing: '1/2 in',
+    'fasteners-hardware': 'M6, #8',
+    safety: 'M, one size',
+    default: 'M',
+  },
+};
+
+/** A few key specs for item cards, in display order. */
+export const CARD_SPEC_KEYS = {
+  electronics: {
+    computer: ['cpu', 'ram', 'storageCapacity'],
+    'tablet-watch': ['cpu', 'ram', 'storageCapacity'],
+    phone: ['storageCapacity', 'color'],
+    'monitor-tv': ['screenSize', 'resolution'],
+    peripherals: ['connection'],
+    audio: ['connection'],
+    camera: ['resolution', 'storageCapacity'],
+    networking: ['wifiStandard', 'speed'],
+    'cables-chargers': ['connector', 'wattage'],
+    storage: ['capacity', 'driveType'],
+    appliance: ['capacity', 'wattage'],
+  },
+  clothes: {
+    default: ['size', 'color'],
+    pants: ['size', 'fit', 'color'],
+    shorts: ['size', 'fit', 'color'],
+  },
+  documents: {
+    default: ['issuer'],
+    tax: ['taxYear', 'issuer'],
+    id: ['country', 'issuer'],
+    vehicle: ['vehicle'],
+    'receipts-warranties': ['amount', 'store'],
+    'utilities-bills': ['amount', 'billingPeriod'],
+  },
+  household: {
+    'bedding-towels': ['size', 'color'],
+    'medicine-first-aid': ['strength', 'form'],
+    cleaning: ['volume'],
+    'personal-care': ['volume'],
+    kitchen: ['volume'],
+  },
+  tools: {
+    'power-tools': ['powerSource', 'voltage'],
+    'hand-tools': ['size'],
+    plumbing: ['size'],
+    'fasteners-hardware': ['size'],
+    measuring: ['range'],
+    safety: ['size'],
+  },
+};
+
+export function specField(key) {
+  const field = SPEC_FIELDS[key];
+  return field ? { ...field, options: field.options ? field.options.map((option) => ({ ...option })) : undefined } : null;
+}
+
+export function subtypeFieldKeys(type, subtype) {
+  const current = String(subtype || '').trim();
+  if (!current) return [];
+  return [...(SUBTYPE_FIELD_KEYS[type]?.[current] || [])];
+}
+
+export function allSpecKeysForType(type) {
+  const seen = new Set();
+  const keys = [];
+  for (const list of Object.values(SUBTYPE_FIELD_KEYS[type] || {})) {
+    for (const key of list) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+export function isCommonTypeField(type, key) {
+  return (getTypeSchema(type)?.fields || []).some((field) => field.key === key);
+}
+
+export function fieldAppliesToSubtype(type, subtype, key) {
+  if (!key) return false;
+  if (key === 'subtype' || key === 'unit') return true;
+  if (isCommonTypeField(type, key)) return true;
+  return subtypeFieldKeys(type, subtype).includes(key);
+}
+
+export function sizePlaceholder(type, subtype) {
+  const current = String(subtype || '').trim();
+  const table = SIZE_PLACEHOLDERS[type];
+  if (!table) return '';
+  return table[current] || table.default || '';
+}
+
+export function adaptFieldForSubtype(field, type, subtype) {
+  if (!field) return field;
+  const next = { ...field, options: field.options ? field.options.map((option) => ({ ...option })) : field.options };
+  if (field.key === 'size') {
+    const placeholder = sizePlaceholder(type, subtype);
+    if (placeholder) next.placeholder = placeholder;
+  }
+  return next;
+}
+
+function fieldDefForType(type, key) {
+  const common = (getTypeSchema(type)?.fields || []).find((field) => field.key === key);
+  if (common) return common;
+  return specField(key);
+}
+
+export function leftoverSpecEntries(type, subtype, fields = {}) {
+  const source = fields && typeof fields === 'object' ? fields : {};
+  const leftovers = [];
+  for (const key of allSpecKeysForType(type)) {
+    if (fieldAppliesToSubtype(type, subtype, key)) continue;
+    const value = source[key];
+    if (value == null || String(value).trim() === '') continue;
+    const field = fieldDefForType(type, key);
+    leftovers.push({
+      key,
+      label: field?.label || titleCase(key),
+      value: field?.kind === 'select' ? (optionLabelFromField(field, value) || String(value)) : String(value),
+    });
+  }
+  return leftovers;
+}
+
+function optionLabelFromField(field, value) {
+  const option = field?.options?.find((entry) => entry.value === value);
+  return option?.label || '';
+}
+
+export function cardSpecBits(item) {
+  const type = item?.type;
+  const subtype = effectiveSubtype(item) || String(item?.fields?.subtype || '').trim();
+  const table = CARD_SPEC_KEYS[type] || {};
+  const keys = table[subtype] || table.default || [];
+  const bits = [];
+  for (const key of keys) {
+    const raw = item?.fields?.[key];
+    if (raw == null || String(raw).trim() === '') continue;
+    const field = fieldDefForType(type, key);
+    const display = field?.kind === 'select' ? (optionLabel(type, key, raw) || String(raw)) : String(raw);
+    if (key === 'size') bits.push(`Size ${display}`);
+    else bits.push(display);
+    if (bits.length >= 3) break;
+  }
+  return bits;
+}
+
+export function itemDetailFieldRows(item) {
+  const type = item?.type;
+  const subtype = String(item?.fields?.subtype || '').trim() || effectiveSubtype(item);
+  const rows = [];
+  const seen = new Set(['subtype', 'unit']);
+  for (const field of detailTypeFields(type, subtype)) {
+    seen.add(field.key);
+    const raw = item?.fields?.[field.key];
+    if (raw == null || raw === '' || raw === false) continue;
+    const display = field.kind === 'boolean'
+      ? (raw ? 'yes' : '')
+      : field.kind === 'select'
+        ? (optionLabel(type, field.key, raw) || String(raw))
+        : String(raw);
+    if (!display) continue;
+    rows.push({ key: field.key, label: field.label, value: display });
+  }
+  for (const leftover of leftoverSpecEntries(type, subtype, item?.fields)) {
+    if (seen.has(leftover.key)) continue;
+    rows.push(leftover);
+  }
+  return rows;
+}
+
+export function historyFieldLabel(key, type) {
+  if (!key) return '';
+  if (!String(key).startsWith('fields.')) {
+    if (key === 'deletedAt') return 'Deleted';
+    return titleCase(key);
+  }
+  const inner = key.slice('fields.'.length);
+  const field = type ? fieldDefForType(type, inner) : specField(inner);
+  if (field?.label) return field.label;
+  if (inner === 'subtype') return 'Subtype';
+  if (inner === 'unit') return 'Unit';
+  return titleCase(inner);
+}
+
 export function titleCase(value) {
   if (!value) return '';
   return String(value)
@@ -572,7 +935,18 @@ export function listTypeSchemas() {
 }
 
 export function typeFields(type) {
-  return getTypeSchema(type)?.fields ?? [];
+  const schemaFields = getTypeSchema(type)?.fields ?? [];
+  const live = schemaFields.filter((field) => !field.retired);
+  const retired = schemaFields.filter((field) => field.retired);
+  const seen = new Set(live.map((field) => field.key));
+  const extras = [];
+  for (const key of allSpecKeysForType(type)) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const field = specField(key);
+    if (field) extras.push(field);
+  }
+  return [...live, ...extras, ...retired];
 }
 
 export function typeUsesUnit(type) {
@@ -584,9 +958,41 @@ export function unitFieldFor(type) {
   return typeFields(type).find((field) => field.key === 'unit') || null;
 }
 
+function isBlankFieldValue(field, value) {
+  if (field?.kind === 'boolean') return value !== true;
+  if (field?.kind === 'number') return value == null || value === '';
+  return value == null || String(value).trim() === '';
+}
+
+function normalizeOneField(field, raw) {
+  if (field.kind === 'boolean') {
+    return raw === undefined ? (field.default ?? false) : parseBoolean(raw);
+  }
+  if (field.kind === 'number') {
+    return parseNumber(raw, field.optional ? null : (field.default ?? null));
+  }
+  if (field.kind === 'select') return trimString(raw);
+  return trimString(raw);
+}
+
 /** Type-specific fields shown in the details section (unit is edited next to quantity; subtype is chosen in the type picker). */
-export function detailTypeFields(type) {
-  return typeFields(type).filter((field) => field.key !== 'unit' && field.key !== 'subtype' && !field.retired);
+export function detailTypeFields(type, subtype = '') {
+  const current = String(subtype || '').trim();
+  const extras = subtypeFieldKeys(type, current)
+    .map((key) => fieldDefForType(type, key))
+    .filter(Boolean)
+    .map((field) => adaptFieldForSubtype(field, type, current));
+  const extraKeys = new Set(extras.map((field) => field.key));
+  let common = (getTypeSchema(type)?.fields || [])
+    .filter((field) => field.key !== 'unit' && field.key !== 'subtype' && !field.retired && !extraKeys.has(field.key))
+    .map((field) => adaptFieldForSubtype(field, type, current));
+  if (type === 'clothes') {
+    const lead = ['size', 'color'];
+    const leadFields = lead.map((key) => common.find((field) => field.key === key)).filter(Boolean);
+    const rest = common.filter((field) => !lead.includes(field.key));
+    return [...leadFields, ...extras, ...rest];
+  }
+  return [...extras, ...common];
 }
 
 export function formatQuantityLabel(item) {
@@ -629,32 +1035,51 @@ function optionValues(field) {
   return (field.options || []).map((opt) => opt.value);
 }
 
-export function emptyFields(type) {
+export function emptyFields(type, subtype = '') {
   const fields = {};
+  const current = String(subtype || '').trim();
   for (const field of typeFields(type)) {
+    const common = isCommonTypeField(type, field.key) || field.retired || field.key === 'subtype' || field.key === 'unit';
+    if (!common && !fieldAppliesToSubtype(type, current, field.key)) continue;
     if (field.kind === 'boolean') fields[field.key] = field.default ?? false;
     else if (field.kind === 'number') fields[field.key] = field.optional ? null : (field.default ?? null);
+    else if (!common && fieldAppliesToSubtype(type, current, field.key)) continue;
     else fields[field.key] = field.default ?? '';
   }
   return fields;
 }
 
+/**
+ * Normalize type fields for storage.
+ * Common fields keep empty keys (legacy shape). Subtype-only fields are
+ * written when they apply to the current subtype or still hold a value, so
+ * switching subtype or saving an unrelated edit does not drop stored specs.
+ * Empty keys for fields that do not apply are omitted.
+ */
 export function normalizeTypeFields(type, rawFields = {}) {
   const source = rawFields && typeof rawFields === 'object' ? rawFields : {};
-  const fields = emptyFields(type);
+  const subtype = trimString(source.subtype);
+  const fields = {};
   for (const field of typeFields(type)) {
     const raw = source[field.key];
-    if (field.kind === 'boolean') {
-      fields[field.key] = raw === undefined ? (field.default ?? false) : parseBoolean(raw);
-    } else if (field.kind === 'number') {
-      const parsed = parseNumber(raw, field.optional ? null : (field.default ?? null));
-      fields[field.key] = parsed;
-    } else if (field.kind === 'select') {
-      const value = trimString(raw);
-      fields[field.key] = value;
-    } else {
-      fields[field.key] = trimString(raw);
+    const value = raw === undefined && field.kind !== 'boolean' && field.kind !== 'number'
+      ? (isCommonTypeField(type, field.key) || field.retired || field.key === 'subtype' ? (field.default ?? '') : '')
+      : normalizeOneField(field, raw);
+    const common = isCommonTypeField(type, field.key) || field.retired || field.key === 'subtype' || field.key === 'unit';
+    const applies = common || fieldAppliesToSubtype(type, subtype, field.key);
+    if (!applies && isBlankFieldValue(field, value)) continue;
+    if (!common && applies && isBlankFieldValue(field, value)) continue;
+    if (raw === undefined && common && field.kind === 'boolean') {
+      fields[field.key] = field.default ?? false;
+      continue;
     }
+    if (raw === undefined && common && field.kind === 'number') {
+      fields[field.key] = field.optional ? null : (field.default ?? null);
+      continue;
+    }
+    fields[field.key] = raw === undefined && common && field.kind !== 'boolean' && field.kind !== 'number'
+      ? (field.default ?? '')
+      : value;
   }
   return fields;
 }
@@ -703,7 +1128,7 @@ export function validateItemInput(input = {}) {
 
 export function optionLabel(type, key, value) {
   if (value == null || value === '') return '';
-  const field = typeFields(type).find((entry) => entry.key === key);
+  const field = typeFields(type).find((entry) => entry.key === key) || specField(key);
   const option = field?.options?.find((entry) => entry.value === value);
   return option?.label || titleCase(value);
 }
@@ -719,8 +1144,10 @@ export function fieldValuesForSearch(item) {
   }
   const leftover = unmappedLegacyLabel(item);
   if (leftover) values.push(leftover);
+  const seen = new Set();
   for (const field of typeFields(item?.type)) {
     if (field.retired) continue;
+    seen.add(field.key);
     const value = fields[field.key];
     if (value == null || value === '') continue;
     if (typeof value === 'boolean') {
@@ -732,6 +1159,10 @@ export function fieldValuesForSearch(item) {
       const option = (field.options || []).find((opt) => opt.value === value);
       if (option) values.push(option.label);
     }
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (seen.has(key) || value == null || value === '') continue;
+    values.push(String(value));
   }
   return values;
 }

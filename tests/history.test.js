@@ -101,8 +101,8 @@ describe('attribution display', () => {
     assert.equal(displayUserName('u1', [{ id: 'u1', displayName: 'Joe' }]), 'Joe');
     assert.equal(historyActorLabel({ userDisplayName: 'Sam', attributedOnSync: true }, []), 'Sam (signed in later)');
     assert.equal(historyActorLabel({ userId: null }, []), 'Unknown');
-    const lines = changeLines({ 'fields.color': { old: 'navy', new: 'black' } });
-    assert.equal(lines[0].text, 'fields.color: navy → black');
+    const lines = changeLines({ 'fields.color': { old: 'navy', new: 'black' } }, { type: 'clothes' });
+    assert.equal(lines[0].text, 'Color: navy → black');
   });
 
   it('includes history in JSON and createdBy names in CSV', () => {

@@ -21,7 +21,7 @@ describe('quantity and unit form placement', () => {
     assert.match(app, /row\.id = 'qty-unit-row'/);
     assert.match(app, /unitWrap\.id = 'unit-field-wrap'/);
     assert.match(app, /if \(field\.key === 'quantity'\) \{\s*host\.append\(quantityUnitRow\(\)\);/s);
-    assert.match(app, /for \(const field of detailTypeFields\(type\)\)/);
+    assert.match(app, /for \(const field of detailTypeFields\(type, currentSubtype\)\)/);
     assert.equal(app.includes("els['type-fields'].append(fieldControl(field, values[field.key]))") && app.includes('schema.fields'), false);
     assert.match(app, /syncUnitField\(form\.elements\.type\.value, item\?\.fields\?\.unit \|\| ''\)/);
     assert.match(app, /syncUnitField\(nextType, ''\)/);
