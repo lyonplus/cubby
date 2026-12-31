@@ -45,6 +45,7 @@ func Handler(cfg Config, store Store, logger *log.Logger) http.Handler {
 	mux.HandleFunc("GET /api/v1/users", h.listUsers)
 	mux.HandleFunc("POST /api/v1/users", h.createUser)
 	mux.HandleFunc("PATCH /api/v1/users/{id}", h.updateUser)
+	mux.HandleFunc("DELETE /api/v1/users/{id}", h.deleteUser)
 	mux.HandleFunc("POST /api/v1/users/{id}/password", h.resetPassword)
 	mux.HandleFunc("POST /api/v1/users/{id}/revoke-sessions", h.revokeSessions)
 	mux.HandleFunc("GET /api/v1/sync", h.pull)
@@ -289,6 +290,10 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update user"})
 		return
 	}
+	if target.Disabled {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return
+	}
 	var req struct {
 		DisplayName *string `json:"displayName"`
 		Role        *string `json:"role"`
@@ -297,6 +302,7 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
+	actor, _ := userFrom(r)
 	if req.DisplayName != nil {
 		display, err := normalizeDisplayName(*req.DisplayName, target.Username)
 		if err != nil {
@@ -311,9 +317,17 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if actor.ID == target.ID && target.Role == roleAdmin && role != roleAdmin {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot demote yourself"})
+			return
+		}
 		target.Role = role
 	}
 	if req.Disabled != nil {
+		if actor.ID == target.ID && *req.Disabled {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot delete yourself"})
+			return
+		}
 		target.Disabled = *req.Disabled
 	}
 	if err := a.guardLastAdmin(r.Context(), target); err != nil {
@@ -332,6 +346,39 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }
 
+func (a *api) deleteUser(w http.ResponseWriter, r *http.Request) {
+	if !requireAdmin(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	target, err := a.store.UserByID(r.Context(), id)
+	if errors.Is(err, errNotFound) || (err == nil && target.Disabled) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not delete user"})
+		return
+	}
+	actor, _ := userFrom(r)
+	if actor.ID == target.ID {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot delete yourself"})
+		return
+	}
+	target.Disabled = true
+	if err := a.guardLastAdmin(r.Context(), target); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	target.UpdatedAt = a.clock()
+	if _, err := a.store.UpdateUser(r.Context(), target); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not delete user"})
+		return
+	}
+	_ = a.store.RevokeUserSessions(r.Context(), target.ID)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func (a *api) resetPassword(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
@@ -344,6 +391,10 @@ func (a *api) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not reset password"})
+		return
+	}
+	if target.Disabled {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	}
 	var req struct {
@@ -399,7 +450,7 @@ func (a *api) guardLastAdmin(ctx context.Context, next User) error {
 			return err
 		}
 		if n <= 1 {
-			return errors.New("cannot disable or demote the last admin")
+			return errors.New("cannot delete or demote the last admin")
 		}
 	}
 	return nil
@@ -648,7 +699,7 @@ func corsMiddleware(cfg Config, next http.Handler) http.Handler {
 				w.Header().Set("Vary", "Origin")
 			}
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}
 		if r.Method == http.MethodOptions {

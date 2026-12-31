@@ -53,7 +53,7 @@ import { openDb, wrapIndexedDb } from './db.js';
 import { applyImport, parseImportJson, serializeCsvExport, serializeJsonExport } from './io.js';
 import { bindOnlineStatus, isStandalone, registerServiceWorker } from './pwa.js';
 import { createSyncController } from './sync.js';
-import { currentUser, isAdmin, createUser, listUsers, resetUserPassword, revokeUserSessions, updateUser } from './auth.js';
+import { currentUser, isAdmin, createUser, deleteUser, listUsers, resetUserPassword, updateUser } from './auth.js';
 import {
   changeLines,
   createHistoryEntry,
@@ -73,6 +73,9 @@ const state = {
   filters: emptyFilters(),
   editingId: null,
   pendingDeleteId: null,
+  pendingDeleteUserId: null,
+  userDialogMode: 'add',
+  editingUserId: null,
   lastSavedId: null,
   highlightId: null,
   sync: null,
@@ -1462,25 +1465,29 @@ async function renderUsers() {
     const users = await listUsers(base);
     if (msg) msg.hidden = true;
     host.replaceChildren();
+    const me = currentUser();
     for (const user of users) {
       const card = document.createElement('article');
       card.className = 'user-card';
       card.dataset.id = user.id;
+      card.dataset.username = user.username;
+      card.dataset.displayName = user.displayName || user.username;
+      card.dataset.role = user.role;
       const title = document.createElement('h3');
       title.textContent = user.displayName || user.username;
       const meta = document.createElement('p');
-      meta.textContent = `${user.username} · ${user.role}${user.disabled ? ' · disabled' : ''}`;
+      meta.textContent = `${user.username} · ${user.role}${me?.id === user.id ? ' · you' : ''}`;
       const actions = document.createElement('div');
       actions.className = 'user-actions';
-      for (const [action, label] of [
+      const buttons = [
+        ['edit', 'Edit'],
         ['reset', 'Reset password'],
-        ['role', user.role === 'admin' ? 'Make member' : 'Make admin'],
-        ['disable', user.disabled ? 'Enable' : 'Disable'],
-        ['revoke', 'Revoke sessions'],
-      ]) {
+      ];
+      if (me?.id !== user.id) buttons.push(['delete', 'Delete']);
+      for (const [action, label] of buttons) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn btn-ghost';
+        button.className = action === 'delete' ? 'btn btn-ghost btn-danger' : 'btn btn-ghost';
         button.dataset.action = action;
         button.textContent = label;
         actions.append(button);
@@ -1715,63 +1722,134 @@ function bindEvents() {
     document.getElementById('item-dialog')?.close();
     if (item) openEditForm(item);
   });
-  document.getElementById('btn-add-user')?.addEventListener('click', () => {
-    document.getElementById('user-dialog-title').textContent = 'Add user';
-    document.getElementById('user-username').disabled = false;
-    document.getElementById('user-username').value = '';
-    document.getElementById('user-display').value = '';
-    document.getElementById('user-password').value = '';
-    document.getElementById('user-role').value = 'member';
-    document.getElementById('user-dialog-msg').hidden = true;
-    document.getElementById('user-dialog').showModal();
-  });
+  document.getElementById('btn-add-user')?.addEventListener('click', () => openUserDialog('add'));
   document.getElementById('btn-close-user')?.addEventListener('click', () => document.getElementById('user-dialog')?.close());
-  document.getElementById('btn-save-user')?.addEventListener('click', async () => {
-    const msg = document.getElementById('user-dialog-msg');
-    const base = await state.sync?.resolveBase();
-    try {
-      await createUser(base, {
-        username: document.getElementById('user-username').value,
-        displayName: document.getElementById('user-display').value,
-        password: document.getElementById('user-password').value,
-        role: document.getElementById('user-role').value,
-      });
-      document.getElementById('user-dialog').close();
-      toast('User added');
-      await renderUsers();
-    } catch (error) {
-      msg.hidden = false;
-      msg.textContent = error.message || 'Could not add user.';
-    }
+  document.getElementById('btn-save-user')?.addEventListener('click', saveUserDialog);
+  document.getElementById('btn-cancel-delete-user')?.addEventListener('click', () => {
+    state.pendingDeleteUserId = null;
+    document.getElementById('delete-user-dialog')?.close();
   });
-  document.getElementById('user-list')?.addEventListener('click', async (event) => {
+  document.getElementById('btn-confirm-delete-user')?.addEventListener('click', confirmDeleteUser);
+  document.getElementById('user-list')?.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
     const card = event.target.closest('.user-card');
     if (!button || !card) return;
-    const base = await state.sync?.resolveBase();
-    const id = card.dataset.id;
-    try {
-      if (button.dataset.action === 'reset') {
-        const password = globalThis.prompt?.('New password (at least 8 characters)');
-        if (!password) return;
-        await resetUserPassword(base, id, password);
-        toast('Password reset. That user must sign in again.');
-      } else if (button.dataset.action === 'role') {
-        const makeAdmin = button.textContent.includes('admin');
-        await updateUser(base, id, { role: makeAdmin ? 'admin' : 'member' });
-        toast('Role updated');
-      } else if (button.dataset.action === 'disable') {
-        await updateUser(base, id, { disabled: button.textContent === 'Disable' });
-        toast(button.textContent === 'Disable' ? 'User disabled' : 'User enabled');
-      } else if (button.dataset.action === 'revoke') {
-        await revokeUserSessions(base, id);
-        toast('Sessions revoked');
-      }
-      await renderUsers();
-    } catch (error) {
-      toast(error.message || 'Could not update user.');
+    if (button.dataset.action === 'edit') {
+      openUserDialog('edit', card);
+      return;
+    }
+    if (button.dataset.action === 'reset') {
+      openUserDialog('reset', card);
+      return;
+    }
+    if (button.dataset.action === 'delete') {
+      askDeleteUser(card);
     }
   });
+}
+
+function setFieldHidden(id, hidden) {
+  const field = document.getElementById(id);
+  if (field) field.hidden = hidden;
+}
+
+function openUserDialog(mode, card) {
+  state.userDialogMode = mode;
+  state.editingUserId = card?.dataset.id || null;
+  const title = document.getElementById('user-dialog-title');
+  const username = document.getElementById('user-username');
+  const display = document.getElementById('user-display');
+  const password = document.getElementById('user-password');
+  const confirm = document.getElementById('user-password-confirm');
+  const role = document.getElementById('user-role');
+  const save = document.getElementById('btn-save-user');
+  const me = currentUser();
+  const selfEdit = Boolean(card && me?.id === card.dataset.id);
+  if (title) title.textContent = mode === 'edit' ? 'Edit user' : mode === 'reset' ? 'Reset password' : 'Add user';
+  if (username) {
+    username.value = card?.dataset.username || '';
+    username.disabled = mode !== 'add';
+  }
+  if (display) display.value = card?.dataset.displayName || '';
+  if (password) password.value = '';
+  if (confirm) confirm.value = '';
+  if (role) {
+    role.value = card?.dataset.role || 'member';
+    role.disabled = mode === 'edit' && selfEdit;
+  }
+  setFieldHidden('user-username-field', false);
+  setFieldHidden('user-display-field', mode === 'reset');
+  setFieldHidden('user-password-field', mode === 'edit');
+  setFieldHidden('user-password-confirm-field', mode === 'edit');
+  setFieldHidden('user-role-field', mode === 'reset');
+  const usernameNote = document.getElementById('user-username-note');
+  if (usernameNote) usernameNote.hidden = mode === 'add';
+  const roleNote = document.getElementById('user-role-note');
+  if (roleNote) roleNote.hidden = !(mode === 'edit' && selfEdit);
+  if (save) save.textContent = mode === 'reset' ? 'Reset password' : 'Save user';
+  const msg = document.getElementById('user-dialog-msg');
+  if (msg) msg.hidden = true;
+  document.getElementById('user-dialog')?.showModal();
+}
+
+async function saveUserDialog() {
+  const msg = document.getElementById('user-dialog-msg');
+  const base = await state.sync?.resolveBase();
+  const mode = state.userDialogMode || 'add';
+  const password = document.getElementById('user-password')?.value || '';
+  const confirm = document.getElementById('user-password-confirm')?.value || '';
+  try {
+    if (mode !== 'edit' && password !== confirm) {
+      throw new Error('Passwords do not match.');
+    }
+    if (mode === 'add') {
+      await createUser(base, {
+        username: document.getElementById('user-username').value,
+        displayName: document.getElementById('user-display').value,
+        password,
+        role: document.getElementById('user-role').value,
+      });
+      toast('User added');
+    } else if (mode === 'edit') {
+      const payload = { displayName: document.getElementById('user-display').value };
+      const role = document.getElementById('user-role');
+      if (role && !role.disabled) payload.role = role.value;
+      await updateUser(base, state.editingUserId, payload);
+      toast('User updated');
+    } else {
+      await resetUserPassword(base, state.editingUserId, password);
+      toast('Password reset. That user must sign in again.');
+    }
+    document.getElementById('user-dialog')?.close();
+    await renderUsers();
+  } catch (error) {
+    if (msg) {
+      msg.hidden = false;
+      msg.textContent = error.message || 'Could not save user.';
+    }
+  }
+}
+
+function askDeleteUser(card) {
+  state.pendingDeleteUserId = card.dataset.id;
+  const name = document.getElementById('delete-user-name');
+  if (name) name.textContent = card.dataset.displayName || card.dataset.username || 'This user';
+  document.getElementById('delete-user-dialog')?.showModal();
+}
+
+async function confirmDeleteUser() {
+  const id = state.pendingDeleteUserId;
+  state.pendingDeleteUserId = null;
+  document.getElementById('delete-user-dialog')?.close();
+  if (!id) return;
+  const base = await state.sync?.resolveBase();
+  try {
+    await deleteUser(base, id);
+    toast('User deleted');
+    await renderUsers();
+  } catch (error) {
+    toast(error.message || 'Could not delete user.');
+  }
 }
 
 function buildBaseForm() {

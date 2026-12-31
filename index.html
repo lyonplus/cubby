@@ -123,7 +123,7 @@
             <h2>Users</h2>
             <button type="button" id="btn-add-user" class="btn btn-primary">Add user</button>
           </div>
-          <p class="stat-note">Admins can add people, reset a password, change a role, disable an account, or revoke sessions.</p>
+          <p class="stat-note">Admins can add people, edit a display name or role, reset a password, or delete an account. Usernames stay the same.</p>
           <p id="users-msg" class="form-note" hidden></p>
           <div id="user-list" class="user-list"></div>
         </article>
@@ -289,28 +289,43 @@
         <h2 id="user-dialog-title">Add user</h2>
         <button type="button" id="btn-close-user" class="btn btn-ghost">Close</button>
       </div>
-      <label class="field">
+      <label class="field" id="user-username-field">
         <span class="field-label">Username</span>
         <input id="user-username" type="text" autocomplete="off" autocapitalize="off" />
       </label>
-      <label class="field">
+      <p id="user-username-note" class="form-note" hidden>Username cannot be changed.</p>
+      <label class="field" id="user-display-field">
         <span class="field-label">Display name</span>
         <input id="user-display" type="text" autocomplete="off" />
       </label>
-      <label class="field">
+      <label class="field" id="user-password-field">
         <span class="field-label">Password</span>
         <input id="user-password" type="password" autocomplete="new-password" />
       </label>
-      <label class="field">
+      <label class="field" id="user-password-confirm-field">
+        <span class="field-label">Confirm password</span>
+        <input id="user-password-confirm" type="password" autocomplete="new-password" />
+      </label>
+      <label class="field" id="user-role-field">
         <span class="field-label">Role</span>
         <select id="user-role">
           <option value="member">Member</option>
           <option value="admin">Admin</option>
         </select>
       </label>
+      <p id="user-role-note" class="form-note" hidden>You cannot change your own role.</p>
       <p id="user-dialog-msg" class="form-note" hidden></p>
       <div class="sheet-actions">
         <button type="button" id="btn-save-user" class="btn btn-primary">Save user</button>
+      </div>
+    </dialog>
+
+    <dialog id="delete-user-dialog" class="confirm">
+      <h2>Delete user?</h2>
+      <p><strong id="delete-user-name"></strong> will be removed from the user list and can no longer sign in. Items and history keep this person's name.</p>
+      <div class="sheet-actions">
+        <button type="button" id="btn-cancel-delete-user" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-confirm-delete-user" class="btn btn-danger">Delete</button>
       </div>
     </dialog>
 

@@ -2,7 +2,7 @@
 
 Cubby is a lightweight, offline-first home inventory PWA for iPhone (Safari / Add to Home Screen) and desktop browsers. Items live in IndexedDB. Optionally, the Go server in this repository keeps a few devices in sync through PostgreSQL.
 
-The app uses a native-style layout: **New**, **Items**, and **Stats**. On phones those views sit in a bottom tab bar; on wide screens they sit in the top app bar. Sync, backup, account, and admin **Users** live in the **Menu** (⋯) so the main screen stays focused on inventory. Add, duplicate, edit, and delete items from those tabs. Tap an item card to open its detail and history. The Stats tab shows tappable totals and breakdowns.
+The app uses a native-style layout: **New**, **Items**, and **Stats**. On phones those views sit in a bottom tab bar; on wide screens they sit in the top app bar. Sync, backup, account, and admin **Users** live in the **Menu** (⋯) so the main screen stays focused on inventory. Admins can add, edit, reset a password, or delete a user from that screen. Usernames stay the same. Add, duplicate, edit, and delete items from those tabs. Tap an item card to open its detail and history. The Stats tab shows tappable totals and breakdowns.
 
 Open the cluster copy at [https://cubby.home.arpa](https://cubby.home.arpa) once it is deployed. The GitHub Pages copy stays at [https://lyonplus.github.io/cubby/](https://lyonplus.github.io/cubby/).
 
@@ -27,7 +27,7 @@ go test ./...
 
 `npm test` uses Node’s built-in test runner and covers the type schema, subtype-specific fields, search/filters, expiry and low-stock rules, item duplicate/edit/delete, statistics, JSON/CSV import-export, PWA asset consistency, local history diffs, history sync helpers, attribution labels, and the sync merge rules.
 
-`go test ./...` checks push, pull, last-write-wins, tombstones, idempotent upserts, session login, password hashing, login rate limiting, session expiry and revocation, admin-only user APIs, createdBy/updatedBy stamping, history push/pull/dedupe, CORS, static files, and handlers without a database you already run. If `initdb` is on `PATH` or under `/usr/lib/postgresql`, the SQL tests also start a temporary Postgres, apply the migrations twice, upgrade a database that already has items, and run the same sync cases against it. Without those binaries, that part is skipped and the rest still pass.
+`go test ./...` checks push, pull, last-write-wins, tombstones, idempotent upserts, session login, password hashing, login rate limiting, session expiry and revocation, admin-only user APIs, user edit/delete guardrails, createdBy/updatedBy stamping, history push/pull/dedupe, CORS, static files, and handlers without a database you already run. If `initdb` is on `PATH` or under `/usr/lib/postgresql`, the SQL tests also start a temporary Postgres, apply the migrations twice, upgrade a database that already has items, and run the same sync cases against it. Without those binaries, that part is skipped and the rest still pass.
 
 ## Data model
 
@@ -115,8 +115,9 @@ The API is a small Go process. It serves the PWA and the sync API from the same 
 | `GET /api/v1/me` | The signed-in user. |
 | `POST /api/v1/password` | Change your own password. |
 | `GET /api/v1/directory` | Id and display name for every user, used for attribution labels. |
-| `GET/POST /api/v1/users` | Admin: list or create users. |
-| `PATCH /api/v1/users/{id}` | Admin: display name, role, disable/enable. |
+| `GET/POST /api/v1/users` | Admin: list active users or create a user. |
+| `PATCH /api/v1/users/{id}` | Admin: display name and role. Usernames stay the same. An admin cannot demote themselves. |
+| `DELETE /api/v1/users/{id}` | Admin: delete a user. The account is disabled, sessions are revoked, and the row stays so item and history names still resolve. An admin cannot delete themselves. The last active admin cannot be deleted or demoted. |
 | `POST /api/v1/users/{id}/password` | Admin: reset a password and revoke that user's sessions. |
 | `POST /api/v1/users/{id}/revoke-sessions` | Admin: revoke that user's sessions. |
 | `GET /api/v1/sync?since=0&historySince=0&limit=500` | Items and history with rev greater than the cursors, including tombstones. |
@@ -164,8 +165,14 @@ cubby user add --username joe --admin --display-name Joe
 # From a file:
 cubby user add --username joe --admin --password-file /root/cubby-admin.password
 
-# Reset a password later:
+# Reset a password later (asks twice when run in a terminal):
 cubby user reset-password --username joe
+
+# Edit a display name or role. Username stays the same:
+cubby user edit --username sam --display-name Samuel --role member
+
+# Delete a user. Items and history keep that person's name:
+cubby user delete --username sam
 ```
 
 On the cluster, run the same commands with `kubectl exec` (see Upgrade below).
@@ -275,10 +282,10 @@ After the Ingress is up, open [https://cubby.home.arpa](https://cubby.home.arpa)
 
 ### Upgrade the existing deployment
 
-The new image migrates automatically on start. The migration is additive: it adds `users`, `sessions`, and `item_history`, plus nullable `created_by` / `updated_by` on the existing `items` table. Existing rows stay in place and show as **Unknown** until someone edits them.
+The new image migrates automatically on start. `migrations/003_user_delete.sql` is additive: it replaces the username unique index with one that ignores deleted (disabled) accounts, so a username can be reused after delete. User rows stay in place for attribution. `migrations/002_users_history.sql` no longer recreates the old full unique index, because every boot re-applies every migration.
 
 1. Build and push a new image, then roll the Deployment to that tag.
-2. Wait until the new pod is Ready. Startup applies `migrations/002_users_history.sql`.
+2. Wait until the new pod is Ready. Startup applies `migrations/003_user_delete.sql`.
 3. Create the first admin. The password is not echoed:
 
 ```bash
@@ -299,4 +306,11 @@ To reset a password later:
 
 ```bash
 kubectl -n cubby exec -it deploy/cubby -- /usr/local/bin/cubby user reset-password --username joe
+```
+
+The reset prompt asks for the password twice. To edit or delete a user from the cluster:
+
+```bash
+kubectl -n cubby exec -it deploy/cubby -- /usr/local/bin/cubby user edit --username sam --display-name Samuel --role member
+kubectl -n cubby exec -it deploy/cubby -- /usr/local/bin/cubby user delete --username sam --yes
 ```

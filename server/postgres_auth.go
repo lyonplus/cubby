@@ -27,7 +27,7 @@ func (p *PostgresStore) CreateUser(ctx context.Context, user User) (User, error)
 }
 
 func (p *PostgresStore) UserByUsername(ctx context.Context, username string) (User, error) {
-	return scanUser(p.pool.QueryRow(ctx, userSelect+` WHERE lower(username) = lower($1)`, username))
+	return scanUser(p.pool.QueryRow(ctx, userSelect+` WHERE lower(username) = lower($1) ORDER BY disabled ASC, created_at DESC LIMIT 1`, username))
 }
 
 func (p *PostgresStore) UserByID(ctx context.Context, id string) (User, error) {
@@ -35,7 +35,7 @@ func (p *PostgresStore) UserByID(ctx context.Context, id string) (User, error) {
 }
 
 func (p *PostgresStore) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := p.pool.Query(ctx, userSelect+` ORDER BY lower(username)`)
+	rows, err := p.pool.Query(ctx, userSelect+` WHERE disabled = FALSE ORDER BY lower(username)`)
 	if err != nil {
 		return nil, err
 	}

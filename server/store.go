@@ -205,7 +205,7 @@ func (m *MemoryStore) CreateUser(ctx context.Context, user User) (User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, existing := range m.users {
-		if strings.EqualFold(existing.Username, user.Username) {
+		if !existing.Disabled && strings.EqualFold(existing.Username, user.Username) {
 			return User{}, errUsernameTaken
 		}
 	}
@@ -219,10 +219,19 @@ func (m *MemoryStore) UserByUsername(ctx context.Context, username string) (User
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var disabled *User
 	for _, user := range m.users {
-		if strings.EqualFold(user.Username, username) {
+		if !strings.EqualFold(user.Username, username) {
+			continue
+		}
+		if !user.Disabled {
 			return user, nil
 		}
+		copy := user
+		disabled = &copy
+	}
+	if disabled != nil {
+		return *disabled, nil
 	}
 	return User{}, errNotFound
 }
@@ -248,6 +257,9 @@ func (m *MemoryStore) ListUsers(ctx context.Context) ([]User, error) {
 	defer m.mu.Unlock()
 	out := make([]User, 0, len(m.users))
 	for _, user := range m.users {
+		if user.Disabled {
+			continue
+		}
 		out = append(out, user.public())
 	}
 	sort.Slice(out, func(i, j int) bool {
