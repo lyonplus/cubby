@@ -350,3 +350,182 @@ func TestPostgresAuthAndHistory(t *testing.T) {
 		t.Fatalf("history %#v", hist.History)
 	}
 }
+
+func TestAdminEditDeleteGuardrails(t *testing.T) {
+	exerciseAdminEditDelete(t, NewMemoryStore())
+}
+
+func TestPostgresAdminEditDeleteGuardrails(t *testing.T) {
+	exerciseAdminEditDelete(t, NewPostgresStore(openPG(t)))
+}
+
+func exerciseAdminEditDelete(t *testing.T, store Store) {
+	t.Helper()
+	passwordCost = bcrypt.MinCost
+	h := testHandler(store, Config{}, nil)
+	admin, _ := seedLogin(t, store, "admin", "password1", roleAdmin)
+	member, _ := seedLogin(t, store, "sam", "password1", roleMember)
+	adminTok := loginToken(t, h, "admin", "password1")
+	memberTok := loginToken(t, h, "sam", "password1")
+
+	denied := doJSON(t, h, http.MethodDelete, "/api/v1/users/"+member.ID, memberTok, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("member delete %d %s", denied.Code, denied.Body.String())
+	}
+	deniedPatch := doJSON(t, h, http.MethodPatch, "/api/v1/users/"+member.ID, memberTok, map[string]any{"displayName": "Nope"})
+	if deniedPatch.Code != http.StatusForbidden {
+		t.Fatalf("member patch %d", deniedPatch.Code)
+	}
+
+	edit := doJSON(t, h, http.MethodPatch, "/api/v1/users/"+member.ID, adminTok, map[string]any{
+		"displayName": "Samuel", "role": "member",
+	})
+	if edit.Code != http.StatusOK || !strings.Contains(edit.Body.String(), "Samuel") {
+		t.Fatalf("edit %d %s", edit.Code, edit.Body.String())
+	}
+
+	selfDelete := doJSON(t, h, http.MethodDelete, "/api/v1/users/"+admin.ID, adminTok, nil)
+	if selfDelete.Code != http.StatusBadRequest || !strings.Contains(selfDelete.Body.String(), "yourself") {
+		t.Fatalf("self delete %d %s", selfDelete.Code, selfDelete.Body.String())
+	}
+	selfDemote := doJSON(t, h, http.MethodPatch, "/api/v1/users/"+admin.ID, adminTok, map[string]any{"role": "member"})
+	if selfDemote.Code != http.StatusBadRequest || !strings.Contains(selfDemote.Body.String(), "yourself") {
+		t.Fatalf("self demote %d %s", selfDemote.Code, selfDemote.Body.String())
+	}
+
+	otherAdmin, _ := seedLogin(t, store, "pat", "password1", roleAdmin)
+	otherTok := loginToken(t, h, "pat", "password1")
+	demote := doJSON(t, h, http.MethodPatch, "/api/v1/users/"+otherAdmin.ID, adminTok, map[string]any{"role": "member"})
+	if demote.Code != http.StatusOK {
+		t.Fatalf("demote other admin %d %s", demote.Code, demote.Body.String())
+	}
+	promote := doJSON(t, h, http.MethodPatch, "/api/v1/users/"+otherAdmin.ID, adminTok, map[string]any{"role": "admin"})
+	if promote.Code != http.StatusOK {
+		t.Fatalf("promote %d %s", promote.Code, promote.Body.String())
+	}
+	last := doJSON(t, h, http.MethodDelete, "/api/v1/users/"+otherAdmin.ID, adminTok, nil)
+	if last.Code != http.StatusOK {
+		t.Fatalf("delete other admin %d %s", last.Code, last.Body.String())
+	}
+	stillOther := doJSON(t, h, http.MethodGet, "/api/v1/me", otherTok, nil)
+	if stillOther.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted admin session %d", stillOther.Code)
+	}
+
+	n, err := store.CountActiveAdmins(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("active admins %d", n)
+	}
+	gone, err := store.UserByID(context.Background(), otherAdmin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Disabled = true
+	gone.Role = roleMember
+	if err := (&api{store: store}).guardLastAdmin(context.Background(), admin); err != nil {
+		t.Fatalf("keeping last admin should be allowed: %v", err)
+	}
+	admin.Role = roleMember
+	if err := (&api{store: store}).guardLastAdmin(context.Background(), admin); err == nil {
+		t.Fatal("expected last admin guard")
+	}
+	admin.Role = roleAdmin
+
+	memberTok = loginToken(t, h, "sam", "password1")
+	reset := doJSON(t, h, http.MethodPost, "/api/v1/users/"+member.ID+"/password", adminTok, map[string]any{"password": "password2"})
+	if reset.Code != http.StatusOK {
+		t.Fatalf("reset %d %s", reset.Code, reset.Body.String())
+	}
+	stale := doJSON(t, h, http.MethodGet, "/api/v1/me", memberTok, nil)
+	if stale.Code != http.StatusUnauthorized {
+		t.Fatalf("reset should revoke sessions, got %d", stale.Code)
+	}
+	oldLogin := doJSON(t, h, http.MethodPost, "/api/v1/login", "", map[string]any{"username": "sam", "password": "password1"})
+	if oldLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("old password %d", oldLogin.Code)
+	}
+	memberTok = loginToken(t, h, "sam", "password2")
+
+	item := sampleItem("coat", at(0), "hello")
+	if res := doJSON(t, h, http.MethodPost, "/api/v1/sync", memberTok, map[string]any{"items": []Item{item}}); res.Code != http.StatusOK {
+		t.Fatalf("member push %d %s", res.Code, res.Body.String())
+	}
+	entry := HistoryEntry{ID: "h-sam", ItemID: "coat", Action: "create", At: at(0), Changes: json.RawMessage(`{"name":{"new":"Winter coat"}}`)}
+	if res := doJSON(t, h, http.MethodPost, "/api/v1/sync", memberTok, map[string]any{"items": []Item{}, "history": []HistoryEntry{entry}}); res.Code != http.StatusOK {
+		t.Fatalf("history push %d %s", res.Code, res.Body.String())
+	}
+
+	del := doJSON(t, h, http.MethodDelete, "/api/v1/users/"+member.ID, adminTok, nil)
+	if del.Code != http.StatusOK {
+		t.Fatalf("delete %d %s", del.Code, del.Body.String())
+	}
+	after := doJSON(t, h, http.MethodGet, "/api/v1/me", memberTok, nil)
+	if after.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted session %d", after.Code)
+	}
+	login := doJSON(t, h, http.MethodPost, "/api/v1/login", "", map[string]any{"username": "sam", "password": "password2"})
+	if login.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted login %d", login.Code)
+	}
+	list := doJSON(t, h, http.MethodGet, "/api/v1/users", adminTok, nil)
+	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), `"username":"sam"`) {
+		t.Fatalf("deleted user still listed %s", list.Body.String())
+	}
+
+	page := doJSON(t, h, http.MethodGet, "/api/v1/sync?since=0&historySince=0", adminTok, nil)
+	var pulled struct {
+		Items   []Item         `json:"items"`
+		History []HistoryEntry `json:"history"`
+	}
+	if err := json.Unmarshal(page.Body.Bytes(), &pulled); err != nil {
+		t.Fatal(err)
+	}
+	if len(pulled.Items) != 1 || pulled.Items[0].CreatedBy == nil || *pulled.Items[0].CreatedBy != member.ID {
+		t.Fatalf("createdBy after delete %#v", pulled.Items)
+	}
+	if pulled.Items[0].CreatedByName != "Samuel" {
+		t.Fatalf("createdByName after delete %q", pulled.Items[0].CreatedByName)
+	}
+	if len(pulled.History) != 1 || pulled.History[0].UserID == nil || *pulled.History[0].UserID != member.ID {
+		t.Fatalf("history user after delete %#v", pulled.History)
+	}
+	if pulled.History[0].UserDisplayName != "Samuel" {
+		t.Fatalf("history name after delete %q", pulled.History[0].UserDisplayName)
+	}
+
+	readd := doJSON(t, h, http.MethodPost, "/api/v1/users", adminTok, map[string]any{
+		"username": "sam", "password": "password3", "displayName": "Sam Again", "role": "member",
+	})
+	if readd.Code != http.StatusCreated {
+		t.Fatalf("readd %d %s", readd.Code, readd.Body.String())
+	}
+	var created struct {
+		User User `json:"user"`
+	}
+	if err := json.Unmarshal(readd.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.User.ID == member.ID {
+		t.Fatal("re-added username should be a new account")
+	}
+	loginToken(t, h, "sam", "password3")
+	page = doJSON(t, h, http.MethodGet, "/api/v1/sync?since=0", adminTok, nil)
+	if err := json.Unmarshal(page.Body.Bytes(), &pulled); err != nil {
+		t.Fatal(err)
+	}
+	if pulled.Items[0].CreatedByName != "Samuel" {
+		t.Fatalf("old attribution changed after readd %q", pulled.Items[0].CreatedByName)
+	}
+}
+
+func TestCLIUsageListsEditAndDelete(t *testing.T) {
+	if code := runCLI(nil); code != 2 {
+		t.Fatalf("empty cli %d", code)
+	}
+	if code := runUserCLI(nil); code != 2 {
+		t.Fatalf("empty user cli %d", code)
+	}
+}

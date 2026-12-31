@@ -142,6 +142,13 @@ export async function updateUser(base, id, payload) {
   return data.user;
 }
 
+export async function deleteUser(base, id) {
+  return apiFetch(base, `/api/v1/users/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    token: readSession().token,
+  });
+}
+
 export async function resetUserPassword(base, id, password) {
   return apiFetch(base, `/api/v1/users/${encodeURIComponent(id)}/password`, {
     method: 'POST',

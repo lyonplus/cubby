@@ -319,6 +319,10 @@ button, .file-btn, select, input, textarea {
   border-radius: 12px;
   padding: 10px 12px;
 }
+#user-dialog input:disabled, #user-dialog select:disabled {
+  opacity: 0.7;
+}
+.user-actions .btn { flex: 1 1 8.5rem; }
 #sync-msg[data-kind="err"] { color: var(--danger); }
 #sync-msg[data-kind="ok"] { color: var(--ok); }
 .hint { font-weight: 500; color: var(--muted); }

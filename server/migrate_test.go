@@ -11,7 +11,7 @@ func TestMigrationSQLIsIdempotentAndComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 2 || names[0] != "migrations/001_items.sql" || names[1] != "migrations/002_users_history.sql" {
+	if len(names) != 3 || names[0] != "migrations/001_items.sql" || names[1] != "migrations/002_users_history.sql" || names[2] != "migrations/003_user_delete.sql" {
 		t.Fatalf("migrations: %v", names)
 	}
 	var sql strings.Builder
@@ -23,11 +23,11 @@ func TestMigrationSQLIsIdempotentAndComplete(t *testing.T) {
 		sql.Write(body)
 		sql.WriteByte('\n')
 		upper := strings.ToUpper(string(body))
-		if strings.Contains(upper, "DROP ") {
-			t.Fatal("migration must not drop objects")
+		if strings.Contains(upper, "DROP TABLE") || strings.Contains(upper, "DROP COLUMN") {
+			t.Fatal("migration must not drop tables or columns")
 		}
 		stmts := splitSQL(string(body))
-		if len(stmts) < 4 {
+		if len(stmts) < 2 {
 			t.Fatalf("%s: expected several statements, got %d", name, len(stmts))
 		}
 		for _, stmt := range stmts {
@@ -38,6 +38,7 @@ func TestMigrationSQLIsIdempotentAndComplete(t *testing.T) {
 					t.Fatalf("not idempotent:\n%s", stmt)
 				}
 			case strings.HasPrefix(u, "ALTER TABLE") && strings.Contains(u, "ADD COLUMN IF NOT EXISTS"):
+			case strings.HasPrefix(u, "DROP INDEX IF EXISTS"):
 			default:
 				t.Fatalf("unexpected statement:\n%s", stmt)
 			}
@@ -59,6 +60,9 @@ func TestMigrationSQLIsIdempotentAndComplete(t *testing.T) {
 	}
 	if !strings.Contains(all, "item_history_item_at_idx") {
 		t.Fatal("missing history index on (item_id, at)")
+	}
+	if !strings.Contains(all, "users_username_active_lower_idx") {
+		t.Fatal("missing active-username unique index")
 	}
 	if !strings.Contains(strings.ToUpper(all), "JSONB") {
 		t.Fatal("fields should be JSONB")
