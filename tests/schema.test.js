@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CLOTHES_SUBTYPES,
   DOCUMENTS_SUBTYPES,
+  FURNITURE_SUBTYPES,
   ITEM_TYPES,
   TYPE_SCHEMAS,
   TYPE_SUBTYPES,
@@ -29,7 +30,7 @@ import { createItem, updateItem } from '../js/items.js';
 
 describe('type schema registry', () => {
   it('registers the item types with labels and fields', () => {
-    assert.deepEqual(ITEM_TYPES, ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools']);
+    assert.deepEqual(ITEM_TYPES, ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools', 'furniture']);
     for (const type of ITEM_TYPES) {
       const schema = getTypeSchema(type);
       assert.equal(schema.id, type);
@@ -105,7 +106,7 @@ describe('type schema registry', () => {
   });
 
   it('registers subtypes as a per-type config', () => {
-    assert.deepEqual(Object.keys(TYPE_SUBTYPES), ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools']);
+    assert.deepEqual(Object.keys(TYPE_SUBTYPES), ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools', 'furniture']);
     assert.equal(typeUsesSubtype('clothes'), true);
     assert.equal(typeUsesSubtype('documents'), true);
     assert.equal(typeUsesSubtype('electronics'), true);
@@ -200,6 +201,33 @@ describe('type schema registry', () => {
     assert.equal(optionLabel('tools', 'subtype', 'power-tools'), 'Power tools');
   });
 
+  it('defines furniture fields', () => {
+    const keys = TYPE_SCHEMAS.furniture.fields.map((f) => f.key);
+    assert.deepEqual(keys, ['subtype', 'brand', 'model', 'color', 'material', 'dimensions', 'purchaseDate', 'warrantyUntil']);
+    assert.deepEqual(TYPE_SCHEMAS.furniture.fields[0].options.map((o) => o.label), [
+      'Sofa / couch',
+      'Chair',
+      'Table',
+      'Desk',
+      'Bed frame',
+      'Mattress',
+      'Dresser / drawers',
+      'Nightstand',
+      'Wardrobe / closet',
+      'Bookcase / shelf',
+      'Cabinet / storage',
+      'TV stand / media',
+      'Outdoor / patio',
+      'Lamp / lighting',
+      'Rug',
+      'Other',
+    ]);
+    assert.deepEqual(FURNITURE_SUBTYPES.map((o) => o.value), TYPE_SCHEMAS.furniture.fields[0].options.map((o) => o.value));
+    assert.equal(optionLabel('furniture', 'subtype', 'sofa'), 'Sofa / couch');
+    assert.equal(optionLabel('furniture', 'subtype', 'tv-stand'), 'TV stand / media');
+    assert.equal(TYPE_SCHEMAS.furniture.fields.find((f) => f.key === 'dimensions').placeholder, 'W 80 x D 35 x H 180 cm');
+  });
+
   it('supports unit on groceries, household, and tools only', () => {
     assert.deepEqual(UNIT_ITEM_TYPES, ['groceries', 'household', 'tools']);
     for (const type of ['groceries', 'household', 'tools']) {
@@ -208,7 +236,7 @@ describe('type schema registry', () => {
       assert.equal(TYPE_SCHEMAS[type].fields.some((field) => field.key === 'unit'), true);
       assert.equal(detailTypeFields(type).some((field) => field.key === 'unit'), false);
     }
-    for (const type of ['clothes', 'documents', 'electronics']) {
+    for (const type of ['clothes', 'documents', 'electronics', 'furniture']) {
       assert.equal(typeUsesUnit(type), false);
       assert.equal(unitFieldFor(type), null);
       assert.equal(TYPE_SCHEMAS[type].fields.some((field) => field.key === 'unit'), false);
@@ -454,6 +482,42 @@ describe('field normalization and validation', () => {
     assert.equal(leftoverTools.value.fields.category, 'garden');
   });
 
+  it('normalizes furniture fields', () => {
+    const furniture = normalizeTypeFields('furniture', {
+      subtype: 'sofa',
+      brand: '  IKEA ',
+      model: 'Kivik',
+      color: 'gray',
+      material: 'fabric',
+      dimensions: 'W 228 x D 95 x H 83 cm',
+      purchaseDate: '2024-03-01',
+      warrantyUntil: '2029-03-01',
+      seats: '3',
+      extra: 'drop-me',
+    });
+    assert.equal(furniture.brand, 'IKEA');
+    assert.equal(furniture.model, 'Kivik');
+    assert.equal(furniture.dimensions, 'W 228 x D 95 x H 83 cm');
+    assert.equal(furniture.seats, '3');
+    assert.equal(furniture.unit, undefined);
+    assert.equal(furniture.extra, undefined);
+
+    const item = validateItemInput({
+      type: 'furniture',
+      name: 'Living room sofa',
+      fields: { subtype: 'sofa', brand: 'IKEA' },
+    });
+    assert.equal(item.ok, true);
+    assert.equal(item.value.fields.subtype, 'sofa');
+
+    const badBed = validateItemInput({
+      type: 'furniture',
+      name: 'Guest bed',
+      fields: { subtype: 'bed-frame', bedSize: 'california' },
+    });
+    assert.equal(badBed.ok, false);
+  });
+
   it('rejects negative quantity', () => {
     const result = validateItemInput({ type: 'groceries', name: 'Rice', quantity: -1 });
     assert.equal(result.ok, false);
@@ -526,5 +590,6 @@ describe('quantity and unit display labels', () => {
     assert.equal(formatQuantityLabel({ type: 'groceries', quantity: 1, fields: { unit: 'roll' } }), 'Qty 1 roll');
     assert.equal(formatQuantityLabel({ type: 'household', quantity: 1, fields: { unit: '' } }), 'Qty 1');
     assert.equal(formatQuantityLabel({ type: 'clothes', quantity: 2, fields: { unit: 'pcs' } }), 'Qty 2');
+    assert.equal(formatQuantityLabel({ type: 'furniture', quantity: 1, fields: { unit: 'pcs' } }), 'Qty 1');
   });
 });

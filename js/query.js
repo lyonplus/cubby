@@ -144,6 +144,7 @@ export function summarizeItems(items, { today = new Date() } = {}) {
     groceries: 0,
     household: 0,
     tools: 0,
+    furniture: 0,
   };
   let expiringSoon = 0;
   let expired = 0;

@@ -29,6 +29,7 @@ describe('direct subtype picker', () => {
       'groceries',
       'household',
       'tools',
+      'furniture',
     ]);
 
     const clothes = groups.find((group) => group.type === 'clothes');
@@ -67,6 +68,10 @@ describe('direct subtype picker', () => {
     assert.equal(household.choices.find((choice) => choice.label === 'Personal care').subtype, 'personal-care');
     const tools = groups.find((group) => group.type === 'tools');
     assert.equal(tools.choices.find((choice) => choice.label === 'Hand tools').subtype, 'hand-tools');
+    const furniture = groups.find((group) => group.type === 'furniture');
+    assert.equal(furniture.grouped, true);
+    assert.equal(furniture.choices.find((choice) => choice.label === 'Sofa / couch').subtype, 'sofa');
+    assert.equal(furniture.choices.at(-1).label, 'Other');
   });
 
   it('offers a temporary fallback only for blank or unknown legacy subtypes', () => {

@@ -17,6 +17,7 @@ var itemTypes = map[string]struct{}{
 	"groceries":   {},
 	"household":   {},
 	"tools":       {},
+	"furniture":   {},
 }
 
 // Item is one inventory row. JSON names match the PWA and are stable for a
@@ -91,7 +92,7 @@ func validateItem(it Item, index int) error {
 		return fmt.Errorf("%s: id is too long", prefix)
 	}
 	if _, ok := itemTypes[it.Type]; !ok {
-		return fmt.Errorf("%s: type must be clothes, documents, electronics, groceries, household, or tools", prefix)
+		return fmt.Errorf("%s: type must be clothes, documents, electronics, groceries, household, tools, or furniture", prefix)
 	}
 	if strings.TrimSpace(it.Name) == "" {
 		return fmt.Errorf("%s: name is required", prefix)

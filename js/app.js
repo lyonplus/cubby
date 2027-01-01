@@ -997,6 +997,9 @@ function itemMeta(item) {
     bits.push(...cardSpecBits(item));
     if (item.fields?.expiryDate) bits.push(`Expires ${item.fields.expiryDate}`);
     if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
+  } else if (item.type === 'furniture') {
+    bits.push(...cardSpecBits(item));
+    if (item.fields?.warrantyUntil) bits.push(`Warranty ${item.fields.warrantyUntil}`);
   }
   return bits.join(' · ');
 }

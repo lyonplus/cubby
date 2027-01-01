@@ -110,6 +110,10 @@ describe('subtype search and recents', () => {
 
     const grouped = searchSubtypeChoices('clothes socks');
     assert.deepEqual(grouped.map((choice) => `${choice.type}:${choice.subtype}`), ['clothes:socks']);
+
+    const couch = searchSubtypeChoices('couch');
+    assert.equal(couch.some((choice) => choice.type === 'furniture' && choice.subtype === 'sofa'), true);
+    assert.equal(couch.find((choice) => choice.type === 'furniture' && choice.subtype === 'sofa').label, 'Sofa / couch');
   });
 
   it('lists recently used known subtypes from existing items', () => {
@@ -132,5 +136,7 @@ describe('subtype search and recents', () => {
     assert.equal(selectedSubtypeLabel('clothes', 'socks'), 'Clothes · Socks');
     assert.equal(selectedSubtypeLabel('household', 'other'), 'Household · Other');
     assert.equal(selectedSubtypeLabel('tools', ''), 'Tools (unspecified)');
+    assert.equal(selectedSubtypeLabel('furniture', 'sofa'), 'Furniture · Sofa / couch');
+    assert.equal(selectedSubtypeLabel('furniture', ''), 'Furniture (unspecified)');
   });
 });

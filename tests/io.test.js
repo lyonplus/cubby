@@ -221,4 +221,26 @@ describe('CSV export', () => {
     assert.equal(parsed.items.find((i) => i.id === 't1').fields.serialNo, 'SN-22');
     assert.equal(parsed.items.find((i) => i.id === 't1').fields.unit, 'set');
   });
+
+  it('exports furniture items with their type-specific fields', () => {
+    const sofa = make('f1', 'Living room sofa', '2026-12-01T00:00:00.000Z', {
+      type: 'furniture',
+      fields: { subtype: 'sofa', brand: 'IKEA', model: 'Kivik', dimensions: 'W 228 x D 95 x H 83 cm', seats: '3' },
+    });
+    const csv = serializeCsvExport([sofa]);
+    const [header, first] = csv.trim().split('\n');
+    assert.match(header, /(?:^|,)dimensions(?:,|$)/);
+    assert.match(header, /(?:^|,)seats(?:,|$)/);
+    assert.match(first, /furniture/);
+    assert.match(first, /IKEA/);
+    assert.match(first, /Kivik/);
+    assert.match(first, /W 228 x D 95 x H 83 cm/);
+
+    const json = serializeJsonExport([sofa], { exportedAt: '2026-12-24T00:00:00.000Z' });
+    const parsed = parseImportJson(json);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.items.find((i) => i.id === 'f1').type, 'furniture');
+    assert.equal(parsed.items.find((i) => i.id === 'f1').fields.subtype, 'sofa');
+    assert.equal(parsed.items.find((i) => i.id === 'f1').fields.dimensions, 'W 228 x D 95 x H 83 cm');
+  });
 });

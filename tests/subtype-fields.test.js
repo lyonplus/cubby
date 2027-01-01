@@ -67,12 +67,21 @@ describe('subtype field selection', () => {
     assert.deepEqual(keysOf('household', 'bedding-towels').slice(0, 3), ['size', 'color', 'material']);
     assert.deepEqual(keysOf('tools', 'power-tools').slice(0, 2), ['powerSource', 'voltage']);
     assert.deepEqual(keysOf('tools', 'safety').slice(0, 2), ['size', 'expiryDate']);
+    assert.deepEqual(keysOf('furniture', 'sofa').slice(0, 1), ['seats']);
+    assert.deepEqual(keysOf('furniture', 'chair').slice(0, 1), ['seats']);
+    assert.deepEqual(keysOf('furniture', 'bed-frame').slice(0, 1), ['bedSize']);
+    assert.deepEqual(keysOf('furniture', 'mattress').slice(0, 2), ['bedSize', 'firmness']);
+    assert.deepEqual(keysOf('furniture', 'rug').slice(0, 1), ['size']);
+    assert.deepEqual(keysOf('furniture', 'lamp').slice(0, 1), ['bulbType']);
+    assert.equal(keysOf('furniture', 'table').includes('seats'), false);
+    assert.deepEqual(keysOf('furniture', ''), ['brand', 'model', 'color', 'material', 'dimensions', 'purchaseDate', 'warrantyUntil']);
   });
 
   it('adapts the size placeholder to the subtype', () => {
     assert.equal(sizePlaceholder('clothes', 'pants'), '32x30');
     assert.equal(sizePlaceholder('clothes', 'shoes'), 'US 9');
     assert.equal(sizePlaceholder('clothes', 'shirt'), 'M');
+    assert.equal(sizePlaceholder('furniture', 'rug'), '5 x 8 ft, 160 x 230 cm');
     assert.equal(detailTypeFields('clothes', 'pants').find((field) => field.key === 'size').placeholder, '32x30');
     assert.equal(detailTypeFields('clothes', 'shoes').find((field) => field.key === 'size').placeholder, 'US 9');
   });
@@ -188,6 +197,16 @@ describe('subtype field search, cards, export, and history', () => {
       fields: { subtype: 'phone', storageCapacity: '256 GB', color: 'black', carrier: 'Unlocked' },
     };
     assert.deepEqual(cardSpecBits(phone), ['256 GB', 'black']);
+    const sofa = {
+      type: 'furniture',
+      fields: { subtype: 'sofa', dimensions: 'W 228 x D 95 x H 83 cm', seats: '3' },
+    };
+    assert.deepEqual(cardSpecBits(sofa), ['W 228 x D 95 x H 83 cm', '3']);
+    const mattress = {
+      type: 'furniture',
+      fields: { subtype: 'mattress', bedSize: 'queen', firmness: 'medium' },
+    };
+    assert.deepEqual(cardSpecBits(mattress), ['Queen', 'Medium']);
   });
 
   it('exports one CSV column per key and round-trips JSON specs', () => {
@@ -228,6 +247,39 @@ describe('subtype field search, cards, export, and history', () => {
     assert.equal(parsed.items.find((item) => item.id === 'e-csv').fields.cpu, 'M2');
     assert.equal(parsed.items.find((item) => item.id === 'e-ssd').fields.capacity, '2 TB');
     assert.equal(parsed.items.find((item) => item.id === 'e-csv').fields.storage, undefined);
+
+    const sofa = createItem(
+      {
+        type: 'furniture',
+        name: 'Living room sofa',
+        fields: { subtype: 'sofa', brand: 'IKEA', dimensions: 'W 228 x D 95 x H 83 cm', seats: '3' },
+      },
+      { id: 'f-sofa', now: new Date('2026-12-01T00:00:00.000Z') },
+    );
+    const mattressItem = createItem(
+      {
+        type: 'furniture',
+        name: 'Guest mattress',
+        fields: { subtype: 'mattress', bedSize: 'queen', firmness: 'firm' },
+      },
+      { id: 'f-mattress', now: new Date('2026-12-01T00:00:00.000Z') },
+    );
+    assert.equal(columns.includes('dimensions'), true);
+    assert.equal(columns.includes('bedSize'), true);
+    assert.equal(columns.includes('firmness'), true);
+    assert.equal(columns.includes('bulbType'), true);
+    assert.equal(columns.includes('seats'), true);
+    const furnitureCsv = serializeCsvExport([sofa, mattressItem]);
+    const [furnitureHeader, sofaRow, mattressRow] = furnitureCsv.trim().split('\n');
+    assert.match(furnitureHeader, /(?:^|,)dimensions(?:,|$)/);
+    assert.match(furnitureHeader, /(?:^|,)bedSize(?:,|$)/);
+    assert.match(sofaRow, /furniture/);
+    assert.match(sofaRow, /W 228 x D 95 x H 83 cm/);
+    assert.match(mattressRow, /queen/);
+    const furnitureJson = parseImportJson(serializeJsonExport([sofa, mattressItem]));
+    assert.equal(furnitureJson.ok, true);
+    assert.equal(furnitureJson.items.find((item) => item.id === 'f-sofa').fields.seats, '3');
+    assert.equal(furnitureJson.items.find((item) => item.id === 'f-mattress').fields.bedSize, 'queen');
   });
 
   it('labels history changes with field names', () => {

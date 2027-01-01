@@ -67,6 +67,7 @@ export function computeStats(items, { today = new Date() } = {}) {
   let electronicsCount = 0;
   let householdCount = 0;
   let toolsCount = 0;
+  let furnitureCount = 0;
 
   let totalUnits = 0;
   let expiringOrExpired = 0;
@@ -140,6 +141,8 @@ export function computeStats(items, { today = new Date() } = {}) {
       householdCount += 1;
     } else if (item.type === 'tools') {
       toolsCount += 1;
+    } else if (item.type === 'furniture') {
+      furnitureCount += 1;
     }
   }
 
@@ -210,6 +213,9 @@ export function computeStats(items, { today = new Date() } = {}) {
   }
   if (toolsCount) {
     pushSubtypeBreakdown('tools');
+  }
+  if (furnitureCount) {
+    pushSubtypeBreakdown('furniture');
   }
 
   return {
