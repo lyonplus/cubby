@@ -1,6 +1,6 @@
 /** Data-driven item type registry for Cubby v1. */
 
-export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools'];
+export const ITEM_TYPES = ['clothes', 'documents', 'electronics', 'groceries', 'household', 'tools', 'furniture'];
 
 /** Types where a unit of measure belongs next to quantity. */
 export const UNIT_ITEM_TYPES = ['groceries', 'household', 'tools'];
@@ -92,6 +92,25 @@ export const TOOLS_SUBTYPES = [
   { value: 'other', label: 'Other' },
 ];
 
+export const FURNITURE_SUBTYPES = [
+  { value: 'sofa', label: 'Sofa / couch', keywords: ['couch', 'loveseat', 'sectional', 'futon', 'settee', 'ottoman'] },
+  { value: 'chair', label: 'Chair', keywords: ['armchair', 'stool', 'recliner', 'dining chair', 'office chair'] },
+  { value: 'table', label: 'Table', keywords: ['dining table', 'coffee table', 'side table', 'end table'] },
+  { value: 'desk', label: 'Desk', keywords: ['writing desk', 'workstation', 'computer desk'] },
+  { value: 'bed-frame', label: 'Bed frame', keywords: ['bed', 'headboard', 'platform bed'] },
+  { value: 'mattress', label: 'Mattress', keywords: ['futon', 'mattress topper'] },
+  { value: 'dresser', label: 'Dresser / drawers', keywords: ['drawers', 'chest of drawers', 'bureau', 'chest'] },
+  { value: 'nightstand', label: 'Nightstand', keywords: ['bedside', 'bedside table'] },
+  { value: 'wardrobe', label: 'Wardrobe / closet', keywords: ['wardrobe', 'armoire', 'closet', 'cupboard'] },
+  { value: 'bookcase', label: 'Bookcase / shelf', keywords: ['bookshelf', 'shelf', 'shelving', 'bookcase'] },
+  { value: 'cabinet', label: 'Cabinet / storage', keywords: ['storage', 'cupboard', 'sideboard', 'hutch'] },
+  { value: 'tv-stand', label: 'TV stand / media', keywords: ['media', 'entertainment center', 'console', 'tv'] },
+  { value: 'outdoor', label: 'Outdoor / patio', keywords: ['patio', 'garden furniture', 'outdoor chair', 'deck'] },
+  { value: 'lamp', label: 'Lamp / lighting', keywords: ['lamp', 'lighting', 'light', 'floor lamp', 'desk lamp'] },
+  { value: 'rug', label: 'Rug', keywords: ['carpet', 'mat', 'runner'] },
+  { value: 'other', label: 'Other' },
+];
+
 /**
  * Per-type optional subtype lists. Add a type here and attach subtypeField(type)
  * to that type's schema so the form, filter, stats, and export pick it up.
@@ -103,6 +122,7 @@ export const TYPE_SUBTYPES = {
   groceries: GROCERIES_SUBTYPES,
   household: HOUSEHOLD_SUBTYPES,
   tools: TOOLS_SUBTYPES,
+  furniture: FURNITURE_SUBTYPES,
 };
 
 /** Retired overlapping fields kept in stored JSON so old backups and older clients still round-trip. */
@@ -554,6 +574,20 @@ export const TYPE_SCHEMAS = {
       ...retiredFieldsFor('tools'),
     ],
   },
+  furniture: {
+    id: 'furniture',
+    label: 'Furniture',
+    fields: [
+      subtypeField('furniture'),
+      { key: 'brand', label: 'Brand', kind: 'text' },
+      { key: 'model', label: 'Model', kind: 'text' },
+      { key: 'color', label: 'Color', kind: 'text', compact: true },
+      { key: 'material', label: 'Material', kind: 'text', placeholder: 'e.g. oak, linen, leather' },
+      { key: 'dimensions', label: 'Dimensions', kind: 'text', placeholder: 'W 80 x D 35 x H 180 cm' },
+      { key: 'purchaseDate', label: 'Purchase date', kind: 'date' },
+      { key: 'warrantyUntil', label: 'Warranty until', kind: 'date' },
+    ],
+  },
 };
 
 /**
@@ -627,6 +661,36 @@ export const SPEC_FIELDS = {
   voltage: { key: 'voltage', label: 'Voltage / battery platform', kind: 'text', placeholder: 'e.g. 18 V, 20V MAX' },
   range: { key: 'range', label: 'Range', kind: 'text', placeholder: 'e.g. 0–25 mm, 8 m' },
   expiryDate: { key: 'expiryDate', label: 'Expiry date', kind: 'date' },
+  bedSize: {
+    key: 'bedSize',
+    label: 'Bed size',
+    kind: 'select',
+    options: [
+      { value: 'twin', label: 'Twin' },
+      { value: 'twin-xl', label: 'Twin XL' },
+      { value: 'full', label: 'Full / Double' },
+      { value: 'queen', label: 'Queen' },
+      { value: 'king', label: 'King' },
+      { value: 'california-king', label: 'California King' },
+      { value: 'crib', label: 'Crib' },
+      { value: 'other', label: 'Other' },
+    ],
+  },
+  firmness: {
+    key: 'firmness',
+    label: 'Firmness',
+    kind: 'select',
+    options: [
+      { value: 'soft', label: 'Soft' },
+      { value: 'medium-soft', label: 'Medium-soft' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'medium-firm', label: 'Medium-firm' },
+      { value: 'firm', label: 'Firm' },
+      { value: 'extra-firm', label: 'Extra firm' },
+    ],
+  },
+  bulbType: { key: 'bulbType', label: 'Bulb type', kind: 'text', placeholder: 'e.g. E26, LED', compact: true },
+  seats: { key: 'seats', label: 'Seats', kind: 'text', placeholder: 'e.g. 3', compact: true },
 };
 
 /**
@@ -714,6 +778,24 @@ export const SUBTYPE_FIELD_KEYS = {
     safety: ['size', 'expiryDate'],
     other: [],
   },
+  furniture: {
+    sofa: ['seats'],
+    chair: ['seats'],
+    table: [],
+    desk: [],
+    'bed-frame': ['bedSize'],
+    mattress: ['bedSize', 'firmness'],
+    dresser: [],
+    nightstand: [],
+    wardrobe: [],
+    bookcase: [],
+    cabinet: [],
+    'tv-stand': [],
+    outdoor: [],
+    lamp: ['bulbType'],
+    rug: ['size'],
+    other: [],
+  },
 };
 
 const SIZE_PLACEHOLDERS = {
@@ -734,6 +816,9 @@ const SIZE_PLACEHOLDERS = {
     'fasteners-hardware': 'M6, #8',
     safety: 'M, one size',
     default: 'M',
+  },
+  furniture: {
+    rug: '5 x 8 ft, 160 x 230 cm',
   },
 };
 
@@ -779,6 +864,15 @@ export const CARD_SPEC_KEYS = {
     'fasteners-hardware': ['size'],
     measuring: ['range'],
     safety: ['size'],
+  },
+  furniture: {
+    default: ['dimensions'],
+    sofa: ['dimensions', 'seats'],
+    chair: ['seats', 'dimensions'],
+    'bed-frame': ['bedSize', 'dimensions'],
+    mattress: ['bedSize', 'firmness'],
+    rug: ['size'],
+    lamp: ['bulbType'],
   },
 };
 

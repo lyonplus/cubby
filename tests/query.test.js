@@ -123,6 +123,13 @@ describe('filters', () => {
     assert.deepEqual(filterItems(extra, { type: 'tools' }, { today }).map((i) => i.id), ['t1']);
     assert.deepEqual(filterItems(extra, { type: 'household', subtype: 'personal-care' }, { today }).map((i) => i.id), ['h1']);
 
+    const withFurniture = [
+      ...extra,
+      item({ id: 'f1', type: 'furniture', name: 'Sofa', fields: { subtype: 'sofa', brand: 'IKEA' } }),
+    ];
+    assert.deepEqual(filterItems(withFurniture, { type: 'furniture' }, { today }).map((i) => i.id), ['f1']);
+    assert.deepEqual(filterItems(withFurniture, { type: 'furniture', subtype: 'sofa' }, { today }).map((i) => i.id), ['f1']);
+
     const pantry = filterItems(inventory, { location: 'Pantry' }, { today });
     assert.deepEqual(pantry.map((i) => i.id).sort(), ['g2', 'g3']);
   });
@@ -171,7 +178,7 @@ describe('filters', () => {
 });
 
 describe('expiring soon / expired detection', () => {
-  it('flags documents, groceries, and household by expiryDate and electronics and tools by warrantyUntil', () => {
+  it('flags documents, groceries, and household by expiryDate and electronics, tools, and furniture by warrantyUntil', () => {
     assert.equal(expiryStatus(inventory[1], today), 'expiring'); // 2027-01-10 is within 30 days
     assert.equal(expiryStatus(inventory[2], today), 'expired');
     assert.equal(expiryStatus(inventory[3], today), 'ok');
@@ -194,6 +201,14 @@ describe('expiring soon / expired detection', () => {
       fields: { category: 'power', warrantyUntil: '2026-12-01' },
     });
     assert.equal(expiryStatus(drill, today), 'expired');
+
+    const sofa = item({
+      id: 'f1',
+      type: 'furniture',
+      name: 'Sofa',
+      fields: { subtype: 'sofa', warrantyUntil: '2026-12-01' },
+    });
+    assert.equal(expiryStatus(sofa, today), 'expired');
   });
 
   it('treats a date exactly 30 days out as expiring soon', () => {
@@ -237,7 +252,7 @@ describe('summary', () => {
   it('counts live items, types, expiring, and low stock', () => {
     const summary = summarizeItems(inventory, { today });
     assert.equal(summary.total, 8);
-    assert.deepEqual(summary.byType, { clothes: 1, documents: 2, electronics: 2, groceries: 3, household: 0, tools: 0 });
+    assert.deepEqual(summary.byType, { clothes: 1, documents: 2, electronics: 2, groceries: 3, household: 0, tools: 0, furniture: 0 });
     assert.equal(summary.expiringSoon, 4);
     assert.equal(summary.expired, 1);
     assert.equal(summary.lowStock, 1);

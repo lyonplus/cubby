@@ -42,7 +42,7 @@ Each item:
 | Field | Purpose |
 | --- | --- |
 | `id` | UUID / unique string |
-| `type` | `clothes`, `documents`, `electronics`, `groceries`, `household`, or `tools` |
+| `type` | `clothes`, `documents`, `electronics`, `groceries`, `household`, `tools`, or `furniture` |
 | `name` | Required display name |
 | `location` | Free text; existing values are suggested |
 | `quantity` | Number, default `1` |
@@ -71,6 +71,7 @@ Shared fields: `name`, `type`, `location`, `quantity`, `notes`.
 - **Groceries:** `subtype`, `expiryDate`, `storage`, `unit`, `openedDate`, `restockAt`. Grocery subtypes do not add extra spec fields. Subtypes: Produce, Meat / seafood, Dairy / eggs, Grains / noodles, Canned / dry goods, Snacks, Drinks, Condiments / spices, Frozen, or Other.
 - **Household:** `subtype`, `brand`, `owner`, `expiryDate`, `unit`. Bedding / towels add `size`, `color`, `material`. Medicine / first aid add `strength` and `form`. Kitchen, cleaning, and personal care add `volume`. Subtypes: Kitchen, Bath, Cleaning, Personal care, Paper goods, Bedding / towels, Medicine / first aid, Stationery, or Other.
 - **Tools:** `subtype`, `brand`, `model`, `serialNo`, `warrantyUntil`, `unit`. Power tools add `powerSource` and `voltage`. Hand tools, fasteners, and plumbing add `size`. Measuring adds `range`. Safety adds `size` and `expiryDate`. Subtypes: Hand tools, Power tools, Measuring, Electrical, Plumbing, Fasteners / hardware, Garden / outdoor, Safety, or Other.
+- **Furniture:** `subtype`, `brand`, `model`, `color`, `material`, `dimensions`, `purchaseDate`, `warrantyUntil`. Bed frames and mattresses add `bedSize`. Mattresses also add `firmness`. Rugs add `size`. Lamps add `bulbType`. Sofas and chairs add `seats`. Subtypes: Sofa / couch, Chair, Table, Desk, Bed frame, Mattress, Dresser / drawers, Nightstand, Wardrobe / closet, Bookcase / shelf, Cabinet / storage, TV stand / media, Outdoor / patio, Lamp / lighting, Rug, or Other.
 
 The form shows the type's common fields plus the extra fields for the chosen subtype, with the most useful subtype fields first. All extra fields are optional. Shared specs such as CPU, RAM, and storage use one key each, defined in `SPEC_FIELDS` and listed per subtype in `SUBTYPE_FIELD_KEYS` in `js/schema.js`. Switching subtype keeps values of shared fields. If a stored item still has a value for a field that no longer applies, Cubby keeps that value on load and on unrelated saves, and notes the leftover specs on the form. Empty keys for fields that do not apply are not written. Items with no subtype keep the type's common fields only. Duplicate copies specs. CSV export has one column per key, not per subtype.
 
@@ -78,9 +79,9 @@ Older clothes `category`, household/tools `category`, and documents `docType` va
 
 For groceries, household, and tools, `unit` is stored in `fields.unit` and edited next to quantity. Item cards show the unit beside quantity (for example `Qty 2 rolls`).
 
-**Expiring soon / Expired** uses `expiryDate` (documents, groceries, household, and tools when set) or `warrantyUntil` (electronics, and tools without an expiry date) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
+**Expiring soon / Expired** uses `expiryDate` (documents, groceries, household, and tools when set) or `warrantyUntil` (electronics, furniture, and tools without an expiry date) when the date is past or within 30 days. **Low stock** is groceries with `restockAt` set and `quantity <= restockAt`.
 
-Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the New/Edit type picker, Items type filter, Stats breakdown, and export follow. The form asks for a subtype directly (Coat, Socks, Phone, Produce, and so on) instead of a base type plus a second subtype step. Search, recently used subtypes, and collapsed groups keep the picker compact. After a pick, the form shows the selection with its group, for example **Clothes · Socks**. A new item requires an explicit pick. Editing or duplicating an item with no subtype shows **Clothes (unspecified)** and the same pattern for the other types; an older free-text subtype stays visible as its own choice so saving without changing it keeps the data. Stats **by subtype** tables start collapsed so six groups stay readable.
+Type definitions live in `js/schema.js`. Add a new type there and the form, search, and exports pick it up. Subtypes are a per-type list in `TYPE_SUBTYPES`; attach `subtypeField(type)` to that type's schema and the New/Edit type picker, Items type filter, Stats breakdown, and export follow. The form asks for a subtype directly (Coat, Socks, Phone, Produce, and so on) instead of a base type plus a second subtype step. Search, recently used subtypes, and collapsed groups keep the picker compact. After a pick, the form shows the selection with its group, for example **Clothes · Socks**. A new item requires an explicit pick. Editing or duplicating an item with no subtype shows **Clothes (unspecified)** and the same pattern for the other types; an older free-text subtype stays visible as its own choice so saving without changing it keeps the data. Stats **by subtype** tables start collapsed so seven groups stay readable.
 
 ## Sync
 

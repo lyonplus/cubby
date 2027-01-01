@@ -32,7 +32,7 @@ describe('quantity and unit form placement', () => {
       assert.equal(typeUsesUnit(type), true);
       assert.equal(detailTypeFields(type).some((field) => field.key === 'unit'), false);
     }
-    for (const type of ['clothes', 'documents', 'electronics']) {
+    for (const type of ['clothes', 'documents', 'electronics', 'furniture']) {
       assert.equal(typeUsesUnit(type), false);
     }
     assert.match(app, /wrap\.hidden = !usesUnit/);

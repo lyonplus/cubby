@@ -104,6 +104,7 @@ describe('statistics calculations', () => {
         ['groceries', 2, 5],
         ['household', 0, 0],
         ['tools', 0, 0],
+        ['furniture', 0, 0],
       ],
     );
 
@@ -231,6 +232,7 @@ describe('household and tools statistics', () => {
         ['groceries', 2, 5],
         ['household', 2, 3],
         ['tools', 2, 2],
+        ['furniture', 0, 0],
       ],
     );
 
@@ -263,6 +265,53 @@ describe('household and tools statistics', () => {
 
     assert.deepEqual(filterItems(extra, { type: 'household', subtype: 'bath' }, { today }).map((entry) => entry.id), ['h2']);
     assert.deepEqual(filterItems(extra, { type: 'tools', subtype: 'power-tools' }, { today }).map((entry) => entry.id), ['t2']);
+  });
+});
+
+describe('furniture statistics', () => {
+  it('counts furniture and builds a subtype breakdown', () => {
+    const extra = [
+      ...inventory,
+      item({
+        id: 'f1',
+        type: 'furniture',
+        name: 'Living room sofa',
+        location: 'Living room',
+        quantity: 1,
+        fields: { subtype: 'sofa', brand: 'IKEA', dimensions: 'W 228 x D 95 x H 83 cm' },
+      }),
+      item({
+        id: 'f2',
+        type: 'furniture',
+        name: 'Guest mattress',
+        location: 'Guest room',
+        quantity: 1,
+        fields: { subtype: 'mattress', bedSize: 'queen', firmness: 'medium' },
+      }),
+    ];
+    const stats = computeStats(extra, { today });
+    assert.equal(stats.totalItems, 10);
+    assert.deepEqual(
+      stats.byType.map((row) => [row.key, row.count, row.quantity]),
+      [
+        ['clothes', 2, 3],
+        ['documents', 2, 2],
+        ['electronics', 2, 2],
+        ['groceries', 2, 5],
+        ['household', 0, 0],
+        ['tools', 0, 0],
+        ['furniture', 2, 2],
+      ],
+    );
+
+    const furniture = stats.typeSpecific.find((group) => group.id === 'furniture-subtype');
+    assert.deepEqual(furniture.rows.map((row) => row.label).sort(), ['Mattress', 'Sofa / couch']);
+
+    const text = statsSummaryText(stats, { generatedAt: new Date('2026-12-24T15:00:00.000Z') });
+    assert.match(text, /Furniture: 2 items, 2 units/);
+    assert.match(text, /Furniture by subtype:/);
+
+    assert.deepEqual(filterItems(extra, { type: 'furniture', subtype: 'sofa' }, { today }).map((entry) => entry.id), ['f1']);
   });
 });
 

@@ -156,7 +156,7 @@ export function expiryDateFor(item) {
   if (!item?.fields) return null;
   if (item.type === 'documents' || item.type === 'groceries' || item.type === 'household') return item.fields.expiryDate || null;
   if (item.type === 'tools') return item.fields.expiryDate || item.fields.warrantyUntil || null;
-  if (item.type === 'electronics') return item.fields.warrantyUntil || null;
+  if (item.type === 'electronics' || item.type === 'furniture') return item.fields.warrantyUntil || null;
   return null;
 }
 
